@@ -171,6 +171,10 @@ class MainActivity : Activity() {
         head.addView(label(title, 14f, accent ?: white, true))
         box.addView(head)
         val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8)
+        // Reusable dashboard TextViews may still belong to a card from the previous tab.
+        // Detach them before attaching to the newly rendered card to avoid
+        // IllegalStateException: "The specified child already has a parent".
+        (body.parent as? android.view.ViewGroup)?.removeView(body)
         box.addView(body, lp)
         val outer = LinearLayout.LayoutParams(-1, -2); outer.bottomMargin = dp(10)
         content.addView(box, outer)
