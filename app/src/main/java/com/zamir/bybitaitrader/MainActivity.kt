@@ -177,7 +177,7 @@ class MainActivity : Activity() {
         val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", "$0.00", "Закрытая прибыль", white)
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
-        card("СОСТОЯНИЕ СИСТЕМЫ", status)
+        card("СОСТОЯНИЕ СИСТЕМЫ", bodyText(status.text.toString()))
         card("ДЕМО-СЧЁТ", account)
         card("ОТКРЫТАЯ ПОЗИЦИЯ", position)
         section("Быстрый доступ")
