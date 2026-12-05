@@ -151,7 +151,7 @@ object NewsFeedManager {
 
     fun summary(context: Context): String {
         val cards = JSONArray(context.getSharedPreferences("paper", 0).getString("newsCards", "[]") ?: "[]")
-        return if (cards.length() == 0) "Новостная лента пока недоступна." else
-            "Загружено новостей: \${cards.length()} • все заголовки и описания переводятся на русский."
+        return if (cards.length() == 0) "Новостная лента пока недоступна."
+        else "Загружено новостей: " + cards.length() + " • заголовки и описания переведены на русский."
     }
 }
