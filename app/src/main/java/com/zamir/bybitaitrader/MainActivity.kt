@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var journal: TextView
     private lateinit var listingRadar: TextView
     private lateinit var moverRadar: TextView
+    private lateinit var decisions: TextView
     private var currentTab = "Обзор"
 
     private val bg = Color.rgb(10, 14, 22)
@@ -164,6 +165,7 @@ class MainActivity : Activity() {
             "Сканер" -> showScanner()
             "Новости" -> showNews()
             "История" -> showHistory()
+            "Журнал решений AI" -> showDecisions()
             "Риск-контроль" -> showRisk()
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
@@ -210,6 +212,7 @@ class MainActivity : Activity() {
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
+        menuItem("◎", "Журнал решений AI", "Почему выбран LONG, SHORT или ожидание • графики и аргументы", "Журнал решений AI", blue)
         menuItem("盾", "Риск-контроль", "Лимиты, защита баланса и остановка", "Риск-контроль", green)
         menuItem("♙", "Профиль и API Bybit", "Имя профиля и безопасное хранение ключей", "Профиль", blue)
         menuItem("⚙", "Настройки и информация", "Источники данных и возможности приложения", "Настройки")
@@ -279,6 +282,13 @@ class MainActivity : Activity() {
         card("ДЕМО-СЧЁТ", account)
         card("ЖУРНАЛ СОБЫТИЙ", journal)
         card("ТЕСТИРОВАНИЕ СТРАТЕГИЙ", tests)
+    }
+
+    private fun showDecisions() {
+        section("Журнал решений AI", "Разбор сигналов: почему LONG, SHORT или WAIT")
+        card("КАК ЧИТАТЬ РЕШЕНИЯ", bodyText("Для каждого сохранённого сигнала показываются направление, оценка, RSI, ATR, положение EMA 9/21, новостной фильтр и график последних свечных закрытий. Это объяснение правил алгоритма, а не мнение нейросети."))
+        card("ПОСЛЕДНИЕ РЕШЕНИЯ И ГРАФИКИ", decisions, blue)
+        content.addView(action("↻  Обновить анализ и журнал") { refresh(true) })
     }
 
     private fun showRisk() {
@@ -406,6 +416,7 @@ class MainActivity : Activity() {
         journal.text = if (lines.isEmpty()) "История пока пуста — ожидаем первые демо-сделки." else lines.joinToString("\n\n")
         listingRadar.text = p.getString("newListings", "Загрузка списка…") ?: ""
         moverRadar.text = p.getString("abnormalMoves", "Загрузка радара…") ?: ""
+        decisions.text = p.getString("decisionLog", "Пока нет сохранённых решений. После сканирования здесь появятся сигналы с объяснениями и графиками.") ?: ""
         if (content.childCount > 0) showTab(currentTab)
     }
 
