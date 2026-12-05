@@ -17,7 +17,7 @@ import java.util.Locale
  */
 object NewsFeedManager {
     private const val CACHE_MS = 10 * 60 * 1000L
-    private const val MAX_ITEMS = 10
+    private const val MAX_ITEMS = 8
 
     private data class RawNews(val source: String, val title: String, val description: String, val date: String, val url: String)
 
@@ -33,7 +33,7 @@ object NewsFeedManager {
 
     private fun clean(value: String): String =
         Html.fromHtml(value, Html.FROM_HTML_MODE_COMPACT).toString()
-            .replace(Regex("\\\\s+"), " ").trim().take(1200)
+            .replace(Regex("\\s+"), " ").trim().take(1200)
 
     private fun parseFeed(feedUrl: String, source: String): List<RawNews> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
@@ -87,10 +87,10 @@ object NewsFeedManager {
 
     private fun translate(text: String): String {
         if (text.isBlank()) return ""
-        val q = URLEncoder.encode(text.take(900), "UTF-8")
+        val q = URLEncoder.encode(text.take(700), "UTF-8")
         val response = JSONArray(request(
             "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=$q",
-            5000
+            3500
         ))
         val segments = response.optJSONArray(0) ?: return text
         val translated = buildString {
