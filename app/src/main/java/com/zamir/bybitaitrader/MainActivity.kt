@@ -428,8 +428,7 @@ class MainActivity : Activity() {
         if (fresh.isEmpty()) card("НЕТ НОВЫХ ЛИСТИНГОВ", bodyText("Новые инструменты появятся здесь после обновления радара."))
         fresh.forEach { raw ->
             val symbol = raw.substringBefore(" ").substringBefore(":")
-            clickableCard("✦  " + symbol, raw + "
-Откройте карточку для технического разбора и оценки рисков.", blue) {
+            clickableCard("✦  " + symbol, raw + "\nОткройте карточку для технического разбора и оценки рисков.", blue) {
                 showInstrumentDetail(symbol, "Новый листинг", raw)
             }
         }
@@ -437,8 +436,7 @@ class MainActivity : Activity() {
         if (movers.isEmpty()) card("НЕТ ЭКСТРЕМАЛЬНЫХ ДВИЖЕНИЙ", bodyText("Радар пока не обнаружил движения, соответствующие фильтрам."))
         movers.forEach { raw ->
             val symbol = raw.substringBefore(":").trim()
-            clickableCard("⚡  " + symbol, raw + "
-Нажмите, чтобы открыть подробности движения.", red) {
+            clickableCard("⚡  " + symbol, raw + "\nНажмите, чтобы открыть подробности движения.", red) {
                 showInstrumentDetail(symbol, "Резкое движение", raw)
             }
         }
