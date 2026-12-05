@@ -56,13 +56,14 @@ class MainActivity : Activity() {
         override fun run() {
             if (!isFinishing && !isDestroyed) {
                 refresh(false)
-                handler.postDelayed(this, 60_000)
+                handler.postDelayed(this, 300_000)
             }
         }
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        installCrashLogger()
         window.statusBarColor = bg
         window.navigationBarColor = bg
         val req = PeriodicWorkRequestBuilder<MarketWorker>(15, TimeUnit.MINUTES)
@@ -70,6 +71,19 @@ class MainActivity : Activity() {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("bybit-scanner", ExistingPeriodicWorkPolicy.KEEP, req)
         buildShell()
         refresh(true)
+    }
+
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                getSharedPreferences("paper", MODE_PRIVATE).edit()
+                    .putString("lastCrash", Log.getStackTraceString(error).take(12000))
+                    .commit()
+            } catch (_: Throwable) { }
+            if (previous != null) previous.uncaughtException(thread, error)
+            else android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -395,6 +409,8 @@ class MainActivity : Activity() {
         menuItem("♙", "Профиль и API Bybit", "Имя профиля и безопасное хранение ключей", "Профиль", blue)
         menuItem("⚙", "Настройки и информация", "Источники данных и возможности приложения", "Настройки")
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
+        val lastCrash = getSharedPreferences("paper", 0).getString("lastCrash", "") ?: ""
+        if (lastCrash.isNotBlank()) card("ПОСЛЕДНЯЯ ДИАГНОСТИКА СБОЯ", bodyText(lastCrash.take(2600)))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
 
@@ -508,22 +524,39 @@ class MainActivity : Activity() {
     }
 
     private fun showHistory() {
-        section("История сделок", "Нажмите на запись, чтобы открыть полный разбор")
+        section("История сделок", "Одна карточка на сделку — нажмите для графика и полного разбора")
         card("ДЕМО-СЧЁТ", account)
         val items = org.json.JSONArray(getSharedPreferences("paper", 0).getString("history", "[]"))
-        if (items.length() == 0) card("ИСТОРИЯ ПОКА ПУСТА", bodyText("Когда появятся виртуальные входы и выходы, каждая запись будет доступна отдельно."))
-        for (i in items.length() - 1 downTo 0) {
+        val latestByTrade = linkedMapOf<String, org.json.JSONObject>()
+        for (i in 0 until items.length()) {
             val trade = items.optJSONObject(i) ?: continue
-            val event = trade.optString("event", "TRADE")
+            val key = listOf(
+                trade.optString("symbol"),
+                trade.optString("side"),
+                "%.8f".format(Locale.US, trade.optDouble("entry")),
+                "%.8f".format(Locale.US, trade.optDouble("qty"))
+            ).joinToString("|")
+            val previous = latestByTrade[key]
+            if (previous == null || trade.optLong("time") >= previous.optLong("time")) latestByTrade[key] = trade
+        }
+        val trades = latestByTrade.values.sortedByDescending { it.optLong("time") }
+        if (trades.isEmpty()) card("ИСТОРИЯ ПОКА ПУСТА", bodyText("Когда появятся виртуальные сделки, каждая будет доступна отдельной карточкой."))
+        trades.forEach { trade ->
+            val closed = trade.optString("event") == "CLOSE"
             val symbol = trade.optString("symbol", "—")
             val side = trade.optString("side", "—")
-            val price = trade.optDouble("entry")
+            val entry = trade.optDouble("entry")
+            val exit = trade.optDouble("exit")
             val pnl = trade.optDouble("pnl")
-            val date = java.text.SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
-            clickableCard(event + " • " + symbol + " • " + side,
-                date + " | Цена: " + "%.6f".format(Locale.US, price) +
-                (if (event == "CLOSE") " | PnL: " + "%.2f".format(Locale.US, pnl) + " USDT" else " | Нажмите для анализа"),
-                if (event == "CLOSE" && pnl < 0) red else green) { showTradeDetail(trade) }
+            val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
+            val title = (if (closed) "ЗАКРЫТА" else "ОТКРЫТА") + " • " + symbol + " • " + side
+            val detail = "Вход: " + "%.6f".format(Locale.US, entry) +
+                (if (closed) " | Выход: " + "%.6f".format(Locale.US, exit) else " | Сделка ещё открыта") +
+                (if (closed) " | PnL: " + "%.2f".format(Locale.US, pnl) + " USDT" else "") +
+                "\n" + date + " • Нажмите для графика, индикаторов и причин входа"
+            clickableCard(title, detail, if (closed && pnl < 0) red else if (closed) green else blue) {
+                showTradeDetail(trade)
+            }
         }
         section("ТЕСТИРОВАНИЕ СТРАТЕГИЙ")
         card("РЕЗУЛЬТАТЫ", tests)
