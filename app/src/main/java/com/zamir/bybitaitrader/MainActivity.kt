@@ -98,6 +98,7 @@ class MainActivity : Activity() {
         toolbar.addView(demo)
         header.addView(toolbar)
         status = label("Подключение к рынку…", 12f, muted)
+        decisions = label("Решения AI загружаются…", 13f, white)
         header.addView(status)
         root.addView(header)
 
