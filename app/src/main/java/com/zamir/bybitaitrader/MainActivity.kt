@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -158,7 +159,7 @@ class MainActivity : Activity() {
             background = cardBg(panel, 16f)
             isClickable = true
             isFocusable = true
-            setOnClickListener { onClick() }
+            setOnClickListener { safeUi("Нажатие") { onClick() } }
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(label(title, 15f, accent, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -299,7 +300,36 @@ class MainActivity : Activity() {
 
     private fun bodyText(text: String): TextView = label(text, 13f, Color.rgb(205, 215, 227))
 
-    private fun showTab(tab: String) {
+    // Keep a malformed/old saved record or a screen-specific UI error from closing the whole app.
+    private fun safeUi(actionName: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (t: Throwable) {
+            Log.e("BybitAiTrader", "UI failure in $actionName", t)
+            try {
+                getSharedPreferences("paper", 0).edit()
+                    .putString("lastUiError", "${actionName}: ${t.javaClass.simpleName}: ${t.message}")
+                    .apply()
+                content.removeAllViews()
+                val message = TextView(this).apply {
+                    text = "Не удалось открыть этот экран. Приложение продолжает работать.\\n\\nРаздел: ${actionName}\\nОшибка: ${t.javaClass.simpleName}\\n${t.message ?: "Без описания"}"
+                    textSize = 14f
+                    setTextColor(white)
+                    setPadding(dp(16), dp(18), dp(16), dp(18))
+                }
+                content.addView(message)
+                val back = Button(this).apply {
+                    text = "‹  Вернуться в меню"
+                    setOnClickListener { safeUi("Меню") { showTab("Меню") } }
+                }
+                content.addView(back)
+            } catch (fallback: Throwable) {
+                Log.e("BybitAiTrader", "Could not render UI fallback", fallback)
+            }
+        }
+    }
+
+    private fun showTab(tab: String) = safeUi("Раздел: $tab") {
         currentTab = tab
         content.removeAllViews()
         val isMenu = tab == "Меню"
@@ -329,7 +359,7 @@ class MainActivity : Activity() {
             background = cardBg(panel, 16f)
             isClickable = true
             isFocusable = true
-            setOnClickListener { showTab(target) }
+            setOnClickListener { safeUi("Переход: $target") { showTab(target) } }
         }
         val glyph = label(icon, 23f, tint, true).apply { gravity = Gravity.CENTER; background = cardBg(panel2, 12f); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         item.addView(glyph)
