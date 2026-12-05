@@ -254,7 +254,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         section(heading, symbol)
         card("ОБНАРУЖЕННОЕ ДВИЖЕНИЕ", bodyText(raw))
-        val log = org.json.JSONArray(getSharedPreferences("paper", 0).getString("decisionLog", "[]"))
+        val log = org.json.JSONArray(getSharedPreferences("paper", 0).getString("marketSnapshots", "[]"))
         var latest: org.json.JSONObject? = null
         for (i in log.length() - 1 downTo 0) {
             val item = log.optJSONObject(i) ?: continue
@@ -265,8 +265,16 @@ class MainActivity : Activity() {
             card("ГРАФИК И ТЕХНИЧЕСКИЙ СНИМОК", priceChart(jsonValues(d.optJSONArray("closes"))))
             card("АНАЛИЗ АЛГОРИТМА", bodyText(d.optString("reason") + "\nRSI: " + d.optDouble("rsi") +
                 " • EMA9: " + d.optDouble("ema9") + " • EMA21: " + d.optDouble("ema21")))
+            val base = symbol.removeSuffix("USDT").lowercase(Locale.ROOT)
+            val newsItems = org.json.JSONArray(getSharedPreferences("paper", 0).getString("newsCards", "[]"))
+            val matched = mutableListOf<String>()
+            for (i in 0 until newsItems.length()) {
+                val n = newsItems.optJSONObject(i) ?: continue
+                val text = (n.optString("title") + " " + n.optString("summary")).lowercase(Locale.ROOT)
+                if (base.length >= 3 && text.contains(base)) matched.add("• " + n.optString("title") + "\n" + n.optString("summary"))
+            }
             card("НОВОСТНОЙ ФОН", bodyText("Общий новостной индекс: " + d.optInt("newsScore") +
-                ". Прямой анализ новостей именно по " + symbol + " пока не подключён."))
+                if (matched.isEmpty()) "\nВ загруженной ленте не найдено публикаций с тикером " + base.uppercase(Locale.ROOT) + "." else "\nУпоминания в ленте:\n" + matched.take(3).joinToString("\n\n")))
         } else card("АНАЛИЗ", bodyText("Для этого инструмента ещё нет сохранённого снимка индикаторов. Следующее сканирование добавит технические данные, если инструмент попадёт в список анализа."))
         card("РИСКИ", bodyText("Резкий рост или падение не означает, что движение продолжится. Возможны резкий откат, низкая ликвидность и расширение спреда. Радар только обнаруживает активность и сам по себе не открывает сделку."))
         content.addView(action("‹  Назад к сканеру") { showTab("Сканер") })
@@ -399,7 +407,14 @@ class MainActivity : Activity() {
         val state = label("● ДЕМО-РЕЖИМ АКТИВЕН", 14f, green, true)
         card("СТАТУС АВТОТРЕЙДЕРА", state)
         card("БАЛАНС И РЕЗУЛЬТАТ", account)
-        card("ТЕКУЩАЯ ПОЗИЦИЯ", position)
+        val openRaw = getSharedPreferences("paper", 0).getString("pos", "") ?: ""
+        if (openRaw.isBlank()) card("ТЕКУЩАЯ ПОЗИЦИЯ", position)
+        else {
+            val open = org.json.JSONObject(openRaw)
+            clickableCard("ОТКРЫТАЯ СДЕЛКА • " + open.optString("sym") + " • " + open.optString("side"),
+                "Вход: " + open.optDouble("entry") + " | SL: " + open.optDouble("sl") + " | TP: " + open.optDouble("tp") + "\nНажмите для полного разбора.",
+                if (open.optString("side") == "LONG") green else red) { showTradeDetail(open.put("event", "OPEN")) }
+        }
         card("СТРАТЕГИИ И ТЕСТИРОВАНИЕ", tests)
         card("ПРАВИЛА РАБОТЫ", bodyText("AI-модуль использует индикаторные правила и адаптивное сравнение стратегий. Это пока не обученная нейросеть. Все входы и выходы виртуальные; реальные ордера отключены."))
     }
