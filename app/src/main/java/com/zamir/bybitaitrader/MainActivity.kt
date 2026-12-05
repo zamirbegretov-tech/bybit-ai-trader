@@ -317,20 +317,20 @@ class MainActivity : Activity() {
         val name = EditText(this).apply {
             hint = "Название профиля, например Мой Bybit"
             setTextColor(white); setHintTextColor(muted); textSize = 14f
-            singleLine = true; setPadding(dp(12), dp(12), dp(12), dp(12))
+            setSingleLine(true); setPadding(dp(12), dp(12), dp(12), dp(12))
             background = cardBg(panel2, 12f)
             setText(saved.getString("profile_name", "") ?: "")
         }
         val apiKey = EditText(this).apply {
             hint = "Bybit API Key"
             setTextColor(white); setHintTextColor(muted); textSize = 14f
-            singleLine = true; inputType = android.text.InputType.TYPE_CLASS_TEXT
+            setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT
             setPadding(dp(12), dp(12), dp(12), dp(12)); background = cardBg(panel2, 12f)
         }
         val apiSecret = EditText(this).apply {
             hint = "Bybit API Secret"
             setTextColor(white); setHintTextColor(muted); textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(dp(12), dp(12), dp(12), dp(12)); background = cardBg(panel2, 12f)
         }
@@ -444,7 +444,10 @@ class MainActivity : Activity() {
         if (content.childCount > 0) showTab(currentTab)
     }
 
-    @Suppress("DEPRECATION")\n    override fun onBackPressed() { if (currentTab != "Меню") showTab("Меню") else super.onBackPressed() }\n\n    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (currentTab != "Меню") showTab("Меню") else super.onBackPressed() }
+
+    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
     override fun onDestroy() {
         handler.removeCallbacks(loop)
         executor.shutdownNow()
