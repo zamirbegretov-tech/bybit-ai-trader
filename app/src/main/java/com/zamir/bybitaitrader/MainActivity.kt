@@ -11,6 +11,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.work.*
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.Locale
@@ -164,6 +166,7 @@ class MainActivity : Activity() {
             "История" -> showHistory()
             "Риск-контроль" -> showRisk()
             "Настройки" -> showSettings()
+            "Профиль" -> showProfile()
             else -> showMenu()
         }
     }
@@ -208,6 +211,7 @@ class MainActivity : Activity() {
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
         menuItem("盾", "Риск-контроль", "Лимиты, защита баланса и остановка", "Риск-контроль", green)
+        menuItem("♙", "Профиль и API Bybit", "Имя профиля и безопасное хранение ключей", "Профиль", blue)
         menuItem("⚙", "Настройки и информация", "Источники данных и возможности приложения", "Настройки")
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
@@ -283,6 +287,76 @@ class MainActivity : Activity() {
         card("ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25%\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1%\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("АКТИВНАЯ ПОЗИЦИЯ", position)
         card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются."))
+    }
+
+    private fun credentialStore() = EncryptedSharedPreferences.create(
+        this,
+        "bybit_secure_profile",
+        MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    private fun showProfile() {
+        section("Профиль", "Данные подключения к вашему аккаунту Bybit")
+        val saved = try { credentialStore() } catch (e: Exception) {
+            card("ЗАЩИЩЁННОЕ ХРАНИЛИЩЕ", bodyText("Не удалось открыть защищённое хранилище: ${e.message}"))
+            return
+        }
+        val name = EditText(this).apply {
+            hint = "Название профиля, например Мой Bybit"
+            setTextColor(white); setHintTextColor(muted); textSize = 14f
+            singleLine = true; setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = cardBg(panel2, 12f)
+            setText(saved.getString("profile_name", "") ?: "")
+        }
+        val apiKey = EditText(this).apply {
+            hint = "Bybit API Key"
+            setTextColor(white); setHintTextColor(muted); textSize = 14f
+            singleLine = true; inputType = android.text.InputType.TYPE_CLASS_TEXT
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = cardBg(panel2, 12f)
+        }
+        val apiSecret = EditText(this).apply {
+            hint = "Bybit API Secret"
+            setTextColor(white); setHintTextColor(muted); textSize = 14f
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = cardBg(panel2, 12f)
+        }
+        val gap = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(9) }
+        card("НАЗВАНИЕ ПРОФИЛЯ", name)
+        card("API KEY", apiKey)
+        card("API SECRET", apiSecret)
+        val savedKey = saved.getString("api_key", null)
+        card("СОСТОЯНИЕ", bodyText(if (savedKey.isNullOrBlank()) "Ключи пока не сохранены" else
+            "Профиль: ${saved.getString("profile_name", "Bybit") ?: "Bybit"}\nAPI Key: сохранён (••••${savedKey.takeLast(4)})\nСекрет: хранится в зашифрованном виде"))
+        card("БЕЗОПАСНОСТЬ", bodyText("Создайте на Bybit отдельный API-ключ с правами только на чтение (Read-Only). Не включайте Withdraw и Trade. Ключи будут храниться на телефоне в зашифрованном хранилище Android. Не отправляйте их в чат и никому не показывайте."))
+        content.addView(action("СОХРАНИТЬ ПРОФИЛЬ И КЛЮЧИ") {
+            val key = apiKey.text.toString().trim()
+            val secret = apiSecret.text.toString()
+            if (key.isBlank() || secret.isBlank()) {
+                Toast.makeText(this, "Введи API Key и API Secret", Toast.LENGTH_LONG).show()
+            } else {
+                try {
+                    saved.edit()
+                        .putString("profile_name", name.text.toString().trim().ifBlank { "Мой Bybit" })
+                        .putString("api_key", key)
+                        .putString("api_secret", secret)
+                        .apply()
+                    apiKey.text.clear(); apiSecret.text.clear()
+                    Toast.makeText(this, "Профиль сохранён в зашифрованном виде", Toast.LENGTH_LONG).show()
+                    showTab("Профиль")
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Ошибка сохранения: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+        content.addView(action("УДАЛИТЬ СОХРАНЁННЫЕ КЛЮЧИ") {
+            saved.edit().remove("api_key").remove("api_secret").apply()
+            Toast.makeText(this, "Ключи удалены с устройства", Toast.LENGTH_LONG).show()
+            showTab("Профиль")
+        })
+        card("ВАЖНО", bodyText("Подключение ключей к приватным API-запросам пока не активировано. Сейчас приложение продолжает использовать публичные рыночные данные и демо-сделки. Реальные ордера отключены."))
     }
 
     private fun showSettings() {
