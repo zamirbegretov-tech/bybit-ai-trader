@@ -417,7 +417,30 @@ class MainActivity : Activity() {
         journal.text = if (lines.isEmpty()) "История пока пуста — ожидаем первые демо-сделки." else lines.joinToString("\n\n")
         listingRadar.text = p.getString("newListings", "Загрузка списка…") ?: ""
         moverRadar.text = p.getString("abnormalMoves", "Загрузка радара…") ?: ""
-        decisions.text = p.getString("decisionLog", "Пока нет сохранённых решений. После сканирования здесь появятся сигналы с объяснениями и графиками.") ?: ""
+        val decisionArray = org.json.JSONArray(p.getString("decisionLog", "[]"))
+        val decisionLines = mutableListOf<String>()
+        for (i in decisionArray.length() - 1 downTo 0) {
+            val d = decisionArray.optJSONObject(i) ?: continue
+            val closes = d.optJSONArray("closes") ?: org.json.JSONArray()
+            val values = (0 until closes.length()).map { closes.optDouble(it) }.filter { it > 0 }
+            val levels = "▁▂▃▄▅▆▇█"
+            val low = values.minOrNull() ?: 0.0
+            val high = values.maxOrNull() ?: low
+            val chart = if (values.isEmpty()) "График недоступен" else values.joinToString("") {
+                levels[if (high == low) 3 else (((it - low) / (high - low) * 7).toInt().coerceIn(0, 7))]
+                    .toString()
+            }
+            val side = d.optString("side", "WAIT")
+            val date = java.text.SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(d.optLong("time")))
+            decisionLines.add("$date  •  ${d.optString("symbol")}  •  $side  •  оценка ${d.optInt("score")}/99")
+            decisionLines.add("Цена: ${d.optDouble("price")}  |  RSI: ${"%.1f".format(Locale.US, d.optDouble("rsi"))}  |  ATR: ${"%.5f".format(Locale.US, d.optDouble("atr"))}")
+            decisionLines.add("EMA 9: ${"%.5f".format(Locale.US, d.optDouble("ema9"))}  |  EMA 21: ${"%.5f".format(Locale.US, d.optDouble("ema21"))}")
+            decisionLines.add(chart)
+            decisionLines.add(d.optString("reason"))
+            decisionLines.add("Новостной индекс: ${d.optInt("newsScore")}  •  ─────────────────")
+            if (decisionLines.size >= 48) break
+        }
+        decisions.text = if (decisionLines.isEmpty()) "Пока нет сохранённых решений. После сканирования здесь появятся сигналы с объяснениями и графиками." else decisionLines.joinToString("\\n")
         if (content.childCount > 0) showTab(currentTab)
     }
 
