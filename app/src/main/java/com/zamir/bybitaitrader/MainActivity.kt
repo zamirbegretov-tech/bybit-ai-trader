@@ -20,6 +20,9 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
+    private lateinit var header: LinearLayout
+    private lateinit var backButton: TextView
+    private lateinit var headerTitle: TextView
     private lateinit var status: TextView
     private lateinit var account: TextView
     private lateinit var position: TextView
@@ -69,21 +72,28 @@ class MainActivity : Activity() {
 
     private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val header = LinearLayout(this).apply {
+        header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(15), dp(20), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(10))
             setBackgroundColor(bg)
         }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        val brand = label("BYBIT", 23f, white, true)
-        val sub = label("  AI TRADER", 13f, green, true)
-        top.addView(brand); top.addView(sub)
-        val spacer = View(this); top.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        backButton = label("‹  МЕНЮ", 14f, green, true).apply {
+            setPadding(dp(8), dp(10), dp(14), dp(10))
+            background = cardBg(panel2, 12f)
+            visibility = View.GONE
+            setOnClickListener { showTab("Меню") }
+        }
+        toolbar.addView(backButton)
+        headerTitle = label("BYBIT  AI TRADER", 20f, white, true)
+        val titleLp = LinearLayout.LayoutParams(0, -2, 1f)
+        titleLp.leftMargin = dp(8)
+        toolbar.addView(headerTitle, titleLp)
         val demo = label("● DEMO", 11f, green, true).apply {
             setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f)
         }
-        top.addView(demo)
-        header.addView(top)
+        toolbar.addView(demo)
+        header.addView(toolbar)
         status = label("Подключение к рынку…", 12f, muted)
         header.addView(status)
         root.addView(header)
@@ -91,31 +101,12 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { fillViewport = true; isVerticalScrollBarEnabled = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(5), dp(16), dp(20))
+            setPadding(dp(16), dp(8), dp(16), dp(24))
         }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(5), dp(8), dp(5), dp(8))
-            setBackgroundColor(Color.rgb(15, 21, 31))
-        }
-        listOf("Обзор" to "⌂", "Рынок" to "⌁", "AI" to "✦", "Сканер" to "⌕", "Ещё" to "•••").forEach { (name, glyph) ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(4))
-                setOnClickListener { showTab(name) }
-            }
-            val icon = label(glyph, 21f, if (name == currentTab) green else muted, true).apply { gravity = Gravity.CENTER }
-            val caption = label(name, 10f, if (name == currentTab) green else muted, name == currentTab).apply { gravity = Gravity.CENTER }
-            item.addView(icon); item.addView(caption)
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        root.addView(nav)
         setContentView(root)
-        showTab("Обзор")
+        showTab("Меню")
     }
 
     private fun section(title: String, subtitle: String? = null) {
@@ -160,13 +151,66 @@ class MainActivity : Activity() {
     private fun showTab(tab: String) {
         currentTab = tab
         content.removeAllViews()
+        val isMenu = tab == "Меню"
+        backButton.visibility = if (isMenu) View.GONE else View.VISIBLE
+        headerTitle.text = if (isMenu) "BYBIT  AI TRADER" else tab.uppercase(Locale.getDefault())
         when (tab) {
+            "Меню" -> showMenu()
             "Обзор" -> showOverview()
             "Рынок" -> showMarket()
-            "AI" -> showAi()
+            "AI-трейдер" -> showAi()
             "Сканер" -> showScanner()
-            else -> showMore()
+            "Новости" -> showNews()
+            "История" -> showHistory()
+            "Риск-контроль" -> showRisk()
+            "Настройки" -> showSettings()
+            else -> showMenu()
         }
+    }
+
+    private fun menuItem(icon: String, title: String, description: String, target: String, tint: Int = white) {
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(14), dp(14), dp(14))
+            background = cardBg(panel, 16f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showTab(target) }
+        }
+        val glyph = label(icon, 23f, tint, true).apply { gravity = Gravity.CENTER; background = cardBg(panel2, 12f); setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        item.addView(glyph)
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        texts.addView(label(title, 15f, white, true))
+        texts.addView(label(description, 11f, muted))
+        item.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        item.addView(label("›", 26f, muted, true))
+        val lp = LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(9)
+        content.addView(item, lp)
+    }
+
+    private fun showMenu() {
+        section("Главное меню", "Выберите раздел — он откроется на отдельном экране")
+        val welcome = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = cardBg(panel2, 18f)
+        }
+        welcome.addView(label("ТОРГОВЫЙ ТЕРМИНАЛ", 11f, green, true))
+        welcome.addView(label("Всё под контролем", 21f, white, true))
+        welcome.addView(label("Рынок, аналитика и демо-сделки в одном приложении.", 12f, muted))
+        val lp = LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(15)
+        content.addView(welcome, lp)
+        menuItem("⌂", "Обзор", "Баланс, состояние системы и сводка", "Обзор", green)
+        menuItem("⌁", "Рынок", "Котировки и торговые сигналы Bybit", "Рынок", blue)
+        menuItem("✦", "AI-трейдер", "Автоматические виртуальные сделки и стратегии", "AI-трейдер", green)
+        menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
+        menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
+        menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
+        menuItem("盾", "Риск-контроль", "Лимиты, защита баланса и остановка", "Риск-контроль", green)
+        menuItem("⚙", "Настройки и информация", "Источники данных и возможности приложения", "Настройки")
+        card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
+        content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
 
     private fun showOverview() {
@@ -220,13 +264,33 @@ class MainActivity : Activity() {
         card("КАК ЭТО РАБОТАЕТ", bodyText("Радар отслеживает новые USDT-инструменты и сильные изменения цены/диапазона за 24 часа. Это список наблюдения и предупреждений, а не автоматический вход в сделку."))
     }
 
-    private fun showMore() {
-        section("Дополнительные разделы", "Новости, история и настройки защиты")
-        card("НОВОСТИ", news)
-        card("ИСТОРИЯ ДЕМО-СДЕЛОК", journal)
+    private fun showNews() {
+        section("Новости", "Ключевые новости и оценка рыночного фона")
+        card("НОВОСТНОЙ ИНДЕКС", news, blue)
+        card("ИНТЕРПРЕТАЦИЯ", bodyText("Новостной модуль использует RSS-источники и ключевые слова. Это вспомогательный индикатор, а не полноценная оценка новостей нейросетью."))
+    }
+
+    private fun showHistory() {
+        section("История сделок", "Все записи виртуального торгового журнала")
+        card("ДЕМО-СЧЁТ", account)
+        card("ЖУРНАЛ СОБЫТИЙ", journal)
         card("ТЕСТИРОВАНИЕ СТРАТЕГИЙ", tests)
-        card("РИСК-МЕНЕДЖМЕНТ", bodyText("На сделку: 0,25% виртуального капитала. Максимальная экспозиция: 1x баланса. Дневной стоп: 1%. До 10 входов в день. После убытка — пауза 30 минут; после 3 убытков подряд — остановка."))
-        card("ПОДКЛЮЧЕНИЯ И ОГРАНИЧЕНИЯ", bodyText("Используются бесплатные публичные данные Bybit и RSS. Частный API-ключ не нужен. Графики TradingView, полноценный order flow, лидерборд трейдеров и настоящий LLM пока не подключены. Фоновое обновление Android может задерживаться."))
+    }
+
+    private fun showRisk() {
+        section("Риск-контроль", "Защита виртуального капитала")
+        card("ТЕКУЩИЙ СЧЁТ", account)
+        card("ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25%\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1%\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("АКТИВНАЯ ПОЗИЦИЯ", position)
+        card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются."))
+    }
+
+    private fun showSettings() {
+        section("Настройки и информация", "Источники данных и ограничения")
+        card("ИСТОЧНИКИ", bodyText("Бесплатные публичные данные Bybit и RSS. Частный API-ключ не требуется."))
+        card("ВОЗМОЖНОСТИ", bodyText("Подключены технические сигналы, тестирование стратегий, новостной индекс и радар новых листингов/резких движений."))
+        card("ЧТО ЕЩЁ НЕ ПОДКЛЮЧЕНО", bodyText("Графики TradingView, полноценный order flow, лидерборд трейдеров и настоящий LLM пока не подключены."))
+        card("ФОНОВАЯ РАБОТА", bodyText("Android может задерживать фоновые обновления. При открытом приложении данные обновляются примерно раз в минуту."))
     }
 
     private fun refresh(show: Boolean) {
@@ -271,7 +335,7 @@ class MainActivity : Activity() {
         if (content.childCount > 0) showTab(currentTab)
     }
 
-    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
+    @Suppress("DEPRECATION")\n    override fun onBackPressed() { if (currentTab != "Меню") showTab("Меню") else super.onBackPressed() }\n\n    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
     override fun onDestroy() {
         handler.removeCallbacks(loop)
         executor.shutdownNow()
