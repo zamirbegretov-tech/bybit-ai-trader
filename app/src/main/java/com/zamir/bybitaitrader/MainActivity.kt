@@ -226,7 +226,7 @@ class MainActivity : Activity() {
         card("ОТКРЫТАЯ ПОЗИЦИЯ", position)
         section("Быстрый доступ")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Рынок", "AI", "Сканер", "Ещё").forEach { name ->
+        listOf("Рынок", "AI-трейдер", "Сканер", "История").forEach { name ->
             val b = action(name) { showTab(name) }
             val p = LinearLayout.LayoutParams(0, dp(46), 1f); p.setMargins(dp(2), 0, dp(2), 0)
             quick.addView(b, p)
@@ -241,7 +241,7 @@ class MainActivity : Activity() {
     private fun showMarket() {
         section("Рынок", "Мониторинг Bybit • USDT-контракты")
         content.addView(action("↻  Обновить рынок") { refresh(true) })
-        card("СТАТУС СКАНИРОВАНИЯ", status)
+        card("СТАТУС СКАНИРОВАНИЯ", bodyText(status.text.toString()))
         card("ТОРГОВЫЕ СИГНАЛЫ", signals, green)
         card("ОТКРЫТАЯ ДЕМО-ПОЗИЦИЯ", position)
         card("ВАЖНО", bodyText("Сканер анализирует доступные ликвидные USDT-контракты. Сигналы основаны на технических правилах и не являются гарантией движения цены."))
