@@ -16,6 +16,7 @@ import androidx.security.crypto.MasterKey
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var moverRadar: TextView
     private lateinit var decisions: TextView
     private var currentTab = "Обзор"
+    private val scanInProgress = AtomicBoolean(false)
 
     private val bg = Color.rgb(10, 14, 22)
     private val panel = Color.rgb(20, 27, 39)
@@ -47,7 +49,12 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(73, 142, 255)
 
     private val loop = object : Runnable {
-        override fun run() { refresh(false); handler.postDelayed(this, 60_000) }
+        override fun run() {
+            if (!isFinishing && !isDestroyed) {
+                refresh(false)
+                handler.postDelayed(this, 60_000)
+            }
+        }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -59,7 +66,6 @@ class MainActivity : Activity() {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("bybit-scanner", ExistingPeriodicWorkPolicy.KEEP, req)
         buildShell()
         refresh(true)
-        handler.postDelayed(loop, 60_000)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -282,9 +288,37 @@ class MainActivity : Activity() {
     }
 
     private fun showNews() {
-        section("Новости", "Ключевые новости и оценка рыночного фона")
+        section("Новости рынка", "Отдельные карточки • заголовки и описания на русском языке")
+        content.addView(action("↻  Обновить новости") {
+            getSharedPreferences("paper", 0).edit().putLong("newsUpdated", 0L).apply()
+            refresh(true)
+        })
         card("НОВОСТНОЙ ИНДЕКС", news, blue)
-        card("ИНТЕРПРЕТАЦИЯ", bodyText("Новостной модуль использует RSS-источники и ключевые слова. Это вспомогательный индикатор, а не полноценная оценка новостей нейросетью."))
+        val items = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("newsCards", "[]") ?: "[]") }
+        catch (_: Exception) { org.json.JSONArray() }
+        if (items.length() == 0) card("ЛЕНТА НОВОСТЕЙ", bodyText("Пока новости не загружены. Нажмите «Обновить новости»."))
+        else for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val source = item.optString("source", "Источник")
+            val date = item.optString("date", "")
+            val title = item.optString("title", "Заголовок недоступен")
+            val summary = item.optString("summary", "Описание недоступно")
+            val url = item.optString("url", "")
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("🇷🇺 ПЕРЕВОД НА РУССКИЙ", 10f, green, true))
+                addView(label(title, 16f, white, true))
+                addView(label(summary, 13f, Color.rgb(205, 215, 227)))
+                addView(label("Источник: " + source, 11f, muted))
+                if (date.isNotBlank()) addView(label(date, 10f, muted))
+            }
+            card(source + " • НОВОСТЬ " + (i + 1), body, blue)
+            if (url.startsWith("https://")) content.addView(action("Читать оригинал ↗") {
+                try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (_: Exception) { Toast.makeText(this, "Не удалось открыть источник", Toast.LENGTH_SHORT).show() }
+            })
+        }
+        card("КАК РАБОТАЕТ АНАЛИЗ", bodyText("Новости поступают из RSS-лент CoinDesk и Cointelegraph. Приложение пытается перевести заголовок и описание на русский и оценивает ключевые слова. Это вспомогательный фильтр, не полноценное мнение нейросети."))
     }
 
     private fun showHistory() {
@@ -388,18 +422,25 @@ class MainActivity : Activity() {
     }
 
     private fun refresh(show: Boolean) {
-        if (show) status.text = "Сканирую ликвидные USDT-контракты…"
-        executor.execute {
-            try {
-                val result = MarketEngine.scan(this)
-                runOnUiThread {
-                    status.text = result
-                    render()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Ошибка обновления: ${e.message}"; render() }
-            }
+        if (!scanInProgress.compareAndSet(false, true)) {
+            if (show && !isFinishing && !isDestroyed) status.text = "Обновление уже выполняется…"
+            return
         }
+        if (show && !isFinishing && !isDestroyed) status.text = "Сканирую ликвидные USDT-контракты…"
+        try {
+            executor.execute {
+                try {
+                    val result = MarketEngine.scan(this)
+                    if (!isFinishing && !isDestroyed) runOnUiThread {
+                        if (!isFinishing && !isDestroyed) { status.text = result; render() }
+                    }
+                } catch (_: Exception) {
+                    if (!isFinishing && !isDestroyed) runOnUiThread {
+                        if (!isFinishing && !isDestroyed) { status.text = "Ошибка обновления рынка"; render() }
+                    }
+                } finally { scanInProgress.set(false) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { scanInProgress.set(false) }
     }
 
     private fun render() {
@@ -456,9 +497,24 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() { if (currentTab != "Меню") showTab("Меню") else super.onBackPressed() }
 
-    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
-    override fun onDestroy() {
+    override fun onStart() {
+        super.onStart()
         handler.removeCallbacks(loop)
+        handler.postDelayed(loop, 60_000)
+    }
+
+    override fun onStop() {
+        handler.removeCallbacks(loop)
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::content.isInitialized) render()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
         super.onDestroy()
     }
