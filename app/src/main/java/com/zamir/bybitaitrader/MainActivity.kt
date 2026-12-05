@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -148,6 +151,127 @@ class MainActivity : Activity() {
         content.addView(box, outer)
     }
 
+    private fun clickableCard(title: String, subtitle: String, accent: Int, onClick: () -> Unit) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = cardBg(panel, 16f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label(title, 15f, accent, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("›", 25f, muted, true))
+        box.addView(top)
+        box.addView(label(subtitle, 12f, Color.rgb(205, 215, 227)))
+        content.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+    }
+
+    private fun priceChart(values: List<Double>, entry: Double = 0.0, stop: Double = 0.0, target: Double = 0.0): View {
+        return object : View(this) {
+            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; strokeWidth = dp(2).toFloat(); style = Paint.Style.STROKE }
+            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(1).toFloat(); style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
+            private val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; strokeWidth = dp(1).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (values.size < 2) return
+                val left = dp(5).toFloat(); val right = width - dp(5).toFloat()
+                val top = dp(8).toFloat(); val bottom = height - dp(8).toFloat()
+                val levels = listOf(entry, stop, target).filter { it > 0 }
+                val lo = minOf(values.minOrNull() ?: 0.0, levels.minOrNull() ?: Double.MAX_VALUE)
+                val hi = maxOf(values.maxOrNull() ?: 1.0, levels.maxOrNull() ?: 0.0)
+                val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+                fun y(v: Double) = bottom - (((v - lo) / span).toFloat() * (bottom - top))
+                if (entry > 0) canvas.drawLine(left, y(entry), right, y(entry), entryPaint)
+                if (stop > 0) canvas.drawLine(left, y(stop), right, y(stop), guide)
+                if (target > 0) canvas.drawLine(left, y(target), right, y(target), guide)
+                val path = Path()
+                values.forEachIndexed { index, value ->
+                    val x = left + (right - left) * index / (values.size - 1).toFloat()
+                    if (index == 0) path.moveTo(x, y(value)) else path.lineTo(x, y(value))
+                }
+                canvas.drawPath(path, line)
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(150)) }
+    }
+
+    private fun jsonValues(array: org.json.JSONArray?): List<Double> =
+        if (array == null) emptyList() else (0 until array.length()).map { array.optDouble(it) }.filter { it > 0.0 }
+
+    private fun showTradeDetail(trade: org.json.JSONObject) {
+        content.removeAllViews()
+        val symbol = trade.optString("symbol", "Инструмент")
+        val side = trade.optString("side", "—")
+        val event = trade.optString("event", "TRADE")
+        val entry = trade.optDouble("entry")
+        val exit = trade.optDouble("exit")
+        val pnl = trade.optDouble("pnl")
+        section("Разбор сделки", symbol + " • " + side)
+        card("СОБЫТИЕ И РЕЗУЛЬТАТ", bodyText(event + " • " + side + "\nВход: " + "%.6f".format(Locale.US, entry) +
+            (if (exit > 0) "\nВыход: " + "%.6f".format(Locale.US, exit) else "") +
+            (if (event == "CLOSE") "\nРезультат: " + "%.2f".format(Locale.US, pnl) + " USDT" else "\nВиртуальная позиция")), if (side == "LONG") green else red)
+        val closes = jsonValues(trade.optJSONArray("closes"))
+        if (closes.size > 1) card("ГРАФИК ЦЕНЫ • 15 МИН", priceChart(closes, entry, trade.optDouble("sl"), trade.optDouble("tp")))
+        card("ПОЧЕМУ АЛГОРИТМ ВОШЁЛ", bodyText(trade.optString("reason", "Для старой записи подробная причина не сохранялась.")))
+        card("ТЕХНИЧЕСКИЕ ПОКАЗАТЕЛИ", bodyText(
+            "Оценка: " + trade.optInt("score") + "/99\nRSI 14: " + "%.1f".format(Locale.US, trade.optDouble("rsi")) +
+            "\nEMA 9: " + "%.6f".format(Locale.US, trade.optDouble("ema9")) +
+            "\nEMA 21: " + "%.6f".format(Locale.US, trade.optDouble("ema21")) +
+            "\nATR 14: " + "%.6f".format(Locale.US, trade.optDouble("atr")) +
+            "\nНовостной индекс: " + trade.optInt("newsScore")
+        ))
+        card("УРОВНИ И РИСК", bodyText(
+            "Стоп-лосс: " + trade.optDouble("sl") + "\nТейк-профит: " + trade.optDouble("tp") +
+            "\nКоличество: " + trade.optDouble("qty") + "\nРиск на вход: около 0,25% виртуального баланса."
+        ))
+        card("НОВОСТНОЙ ФОН", bodyText("Новостной индекс на момент решения: " + trade.optInt("newsScore") +
+            ". Отдельная привязка публикаций к монете пока не выполняется; общая RSS-лента доступна в разделе «Новости»."))
+        card("УСЛОВИЯ ОТМЕНЫ СЦЕНАРИЯ", bodyText("Сценарий перестаёт соответствовать правилам, если EMA 9/21 меняют направление, RSI выходит из диапазона подтверждения или цена достигает стоп-лосса. Прошлая причина входа не гарантирует дальнейшего движения."))
+        content.addView(action("‹  Назад к истории") { showTab("История") })
+    }
+
+    private fun showDecisionDetail(d: org.json.JSONObject) {
+        content.removeAllViews()
+        val symbol = d.optString("symbol", "Инструмент")
+        val side = d.optString("side", "WAIT")
+        section("Подробный анализ", symbol + " • " + side + " • " + d.optInt("score") + "/99")
+        card("ГРАФИК ПОСЛЕДНИХ СВЕЧЕЙ • 15 МИН", priceChart(jsonValues(d.optJSONArray("closes"))))
+        card("РЕШЕНИЕ АЛГОРИТМА", bodyText(d.optString("reason", "Причина не сохранена.")), if (side == "LONG") green else if (side == "SHORT") red else blue)
+        card("ИНДИКАТОРЫ", bodyText(
+            "Цена: " + d.optDouble("price") + "\nRSI 14: " + "%.1f".format(Locale.US, d.optDouble("rsi")) +
+            "\nEMA 9: " + "%.6f".format(Locale.US, d.optDouble("ema9")) +
+            "\nEMA 21: " + "%.6f".format(Locale.US, d.optDouble("ema21")) +
+            "\nATR 14: " + "%.6f".format(Locale.US, d.optDouble("atr")) + "\nОценка: " + d.optInt("score") + "/99"
+        ))
+        card("НОВОСТИ И РЫНОЧНЫЙ ФОН", bodyText("Новостной индекс на момент снимка: " + d.optInt("newsScore") +
+            ". Индекс формируется по ключевым словам в общей RSS-ленте и не является анализом конкретной монеты."))
+        card("ЧТО МОЖЕТ ИЗМЕНИТЬ РЕШЕНИЕ", bodyText("Для LONG требуется EMA 9 выше EMA 21 и RSI 48–68. Для SHORT — EMA 9 ниже EMA 21 и RSI 32–52. Если условия исчезают, алгоритм должен перейти в ожидание."))
+        content.addView(action("‹  Назад к журналу") { showTab("Журнал решений AI") })
+    }
+
+    private fun showInstrumentDetail(symbol: String, heading: String, raw: String) {
+        content.removeAllViews()
+        section(heading, symbol)
+        card("ОБНАРУЖЕННОЕ ДВИЖЕНИЕ", bodyText(raw))
+        val log = org.json.JSONArray(getSharedPreferences("paper", 0).getString("decisionLog", "[]"))
+        var latest: org.json.JSONObject? = null
+        for (i in log.length() - 1 downTo 0) {
+            val item = log.optJSONObject(i) ?: continue
+            if (item.optString("symbol") == symbol) { latest = item; break }
+        }
+        if (latest != null) {
+            val d = latest!!
+            card("ГРАФИК И ТЕХНИЧЕСКИЙ СНИМОК", priceChart(jsonValues(d.optJSONArray("closes"))))
+            card("АНАЛИЗ АЛГОРИТМА", bodyText(d.optString("reason") + "\nRSI: " + d.optDouble("rsi") +
+                " • EMA9: " + d.optDouble("ema9") + " • EMA21: " + d.optDouble("ema21")))
+            card("НОВОСТНОЙ ФОН", bodyText("Общий новостной индекс: " + d.optInt("newsScore") +
+                ". Прямой анализ новостей именно по " + symbol + " пока не подключён."))
+        } else card("АНАЛИЗ", bodyText("Для этого инструмента ещё нет сохранённого снимка индикаторов. Следующее сканирование добавит технические данные, если инструмент попадёт в список анализа."))
+        card("РИСКИ", bodyText("Резкий рост или падение не означает, что движение продолжится. Возможны резкий откат, низкая ликвидность и расширение спреда. Радар только обнаруживает активность и сам по себе не открывает сделку."))
+        content.addView(action("‹  Назад к сканеру") { showTab("Сканер") })
+    }
+
     private fun valueCard(title: String, value: String, note: String, color: Int = white): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -281,10 +405,29 @@ class MainActivity : Activity() {
     }
 
     private fun showScanner() {
-        section("Сканер рынка", "Новые монеты и необычная волатильность")
-        card("НОВЫЕ ЛИСТИНГИ • 30 ДНЕЙ", listingRadar, blue)
-        card("РЕЗКИЕ ДВИЖЕНИЯ / PUMP-DUMP", moverRadar, red)
-        card("КАК ЭТО РАБОТАЕТ", bodyText("Радар отслеживает новые USDT-инструменты и сильные изменения цены/диапазона за 24 часа. Это список наблюдения и предупреждений, а не автоматический вход в сделку."))
+        section("Сканер рынка", "Каждый листинг и резкое движение — отдельная карточка")
+        val prefs = getSharedPreferences("paper", 0)
+        val fresh = (prefs.getString("newListings", "") ?: "").lines().filter { it.isNotBlank() && !it.startsWith("Новых USDT") }
+        val movers = (prefs.getString("abnormalMoves", "") ?: "").lines().filter { it.isNotBlank() && !it.startsWith("Экстремальных") }
+        section("НОВЫЕ ЛИСТИНГИ • 30 ДНЕЙ")
+        if (fresh.isEmpty()) card("НЕТ НОВЫХ ЛИСТИНГОВ", bodyText("Новые инструменты появятся здесь после обновления радара."))
+        fresh.forEach { raw ->
+            val symbol = raw.substringBefore(" ").substringBefore(":")
+            clickableCard("✦  " + symbol, raw + "
+Откройте карточку для технического разбора и оценки рисков.", blue) {
+                showInstrumentDetail(symbol, "Новый листинг", raw)
+            }
+        }
+        section("РЕЗКИЕ ДВИЖЕНИЯ / PUMP-DUMP")
+        if (movers.isEmpty()) card("НЕТ ЭКСТРЕМАЛЬНЫХ ДВИЖЕНИЙ", bodyText("Радар пока не обнаружил движения, соответствующие фильтрам."))
+        movers.forEach { raw ->
+            val symbol = raw.substringBefore(":").trim()
+            clickableCard("⚡  " + symbol, raw + "
+Нажмите, чтобы открыть подробности движения.", red) {
+                showInstrumentDetail(symbol, "Резкое движение", raw)
+            }
+        }
+        card("ПРАВИЛА РАДАРА", bodyText("Отслеживаются листинги за 30 дней и движения от 20% за 24 часа или диапазон от 30%, при обороте от 2 млн USDT. Сигнал не означает, что нужно немедленно входить в сделку."))
     }
 
     private fun showNews() {
@@ -322,16 +465,40 @@ class MainActivity : Activity() {
     }
 
     private fun showHistory() {
-        section("История сделок", "Все записи виртуального торгового журнала")
+        section("История сделок", "Нажмите на запись, чтобы открыть полный разбор")
         card("ДЕМО-СЧЁТ", account)
-        card("ЖУРНАЛ СОБЫТИЙ", journal)
-        card("ТЕСТИРОВАНИЕ СТРАТЕГИЙ", tests)
+        val items = org.json.JSONArray(getSharedPreferences("paper", 0).getString("history", "[]"))
+        if (items.length() == 0) card("ИСТОРИЯ ПОКА ПУСТА", bodyText("Когда появятся виртуальные входы и выходы, каждая запись будет доступна отдельно."))
+        for (i in items.length() - 1 downTo 0) {
+            val trade = items.optJSONObject(i) ?: continue
+            val event = trade.optString("event", "TRADE")
+            val symbol = trade.optString("symbol", "—")
+            val side = trade.optString("side", "—")
+            val price = trade.optDouble("entry")
+            val pnl = trade.optDouble("pnl")
+            val date = java.text.SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
+            clickableCard(event + " • " + symbol + " • " + side,
+                date + " | Цена: " + "%.6f".format(Locale.US, price) +
+                (if (event == "CLOSE") " | PnL: " + "%.2f".format(Locale.US, pnl) + " USDT" else " | Нажмите для анализа"),
+                if (event == "CLOSE" && pnl < 0) red else green) { showTradeDetail(trade) }
+        }
+        section("ТЕСТИРОВАНИЕ СТРАТЕГИЙ")
+        card("РЕЗУЛЬТАТЫ", tests)
     }
 
     private fun showDecisions() {
-        section("Журнал решений AI", "Разбор сигналов: почему LONG, SHORT или WAIT")
-        card("КАК ЧИТАТЬ РЕШЕНИЯ", bodyText("Для каждого сохранённого сигнала показываются направление, оценка, RSI, ATR, положение EMA 9/21, новостной фильтр и график последних свечных закрытий. Это объяснение правил алгоритма, а не мнение нейросети."))
-        card("ПОСЛЕДНИЕ РЕШЕНИЯ И ГРАФИКИ", decisions, blue)
+        section("Журнал решений AI", "Каждый сигнал — отдельная карточка с подробным разбором")
+        val items = org.json.JSONArray(getSharedPreferences("paper", 0).getString("decisionLog", "[]"))
+        if (items.length() == 0) card("ОЖИДАНИЕ СИГНАЛОВ", bodyText("После сканирования здесь появятся снимки рынка и объяснения алгоритма."))
+        for (i in items.length() - 1 downTo 0) {
+            val d = items.optJSONObject(i) ?: continue
+            val date = java.text.SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(d.optLong("time")))
+            val side = d.optString("side", "WAIT")
+            clickableCard(d.optString("symbol") + " • " + side,
+                date + " | Оценка " + d.optInt("score") + "/99 | RSI " + "%.1f".format(Locale.US, d.optDouble("rsi")) + "
+" + d.optString("reason"),
+                if (side == "LONG") green else if (side == "SHORT") red else blue) { showDecisionDetail(d) }
+        }
         content.addView(action("↻  Обновить анализ и журнал") { refresh(true) })
     }
 
