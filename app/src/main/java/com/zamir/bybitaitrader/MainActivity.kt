@@ -413,7 +413,7 @@ class MainActivity : Activity() {
             val open = org.json.JSONObject(openRaw)
             clickableCard("ОТКРЫТАЯ СДЕЛКА • " + open.optString("sym") + " • " + open.optString("side"),
                 "Вход: " + open.optDouble("entry") + " | SL: " + open.optDouble("sl") + " | TP: " + open.optDouble("tp") + "\nНажмите для полного разбора.",
-                if (open.optString("side") == "LONG") green else red) { showTradeDetail(open.put("event", "OPEN")) }
+                if (open.optString("side") == "LONG") green else red) { showTradeDetail(open.put("event", "OPEN").put("symbol", open.optString("sym")) ) }
         }
         card("СТРАТЕГИИ И ТЕСТИРОВАНИЕ", tests)
         card("ПРАВИЛА РАБОТЫ", bodyText("AI-модуль использует индикаторные правила и адаптивное сравнение стратегий. Это пока не обученная нейросеть. Все входы и выходы виртуальные; реальные ордера отключены."))
@@ -510,8 +510,7 @@ class MainActivity : Activity() {
             val date = java.text.SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(d.optLong("time")))
             val side = d.optString("side", "WAIT")
             clickableCard(d.optString("symbol") + " • " + side,
-                date + " | Оценка " + d.optInt("score") + "/99 | RSI " + "%.1f".format(Locale.US, d.optDouble("rsi")) + "
-" + d.optString("reason"),
+                date + " | Оценка " + d.optInt("score") + "/99 | RSI " + "%.1f".format(Locale.US, d.optDouble("rsi")) + "\\n" + d.optString("reason"),
                 if (side == "LONG") green else if (side == "SHORT") red else blue) { showDecisionDetail(d) }
         }
         content.addView(action("↻  Обновить анализ и журнал") { refresh(true) })
