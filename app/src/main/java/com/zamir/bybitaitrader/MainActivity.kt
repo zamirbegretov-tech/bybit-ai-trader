@@ -384,7 +384,7 @@ class MainActivity : Activity() {
         val savedKey = saved.getString("api_key", null)
         card("СОСТОЯНИЕ", bodyText(if (savedKey.isNullOrBlank()) "Ключи пока не сохранены" else
             "Профиль: ${saved.getString("profile_name", "Bybit") ?: "Bybit"}\nAPI Key: сохранён (••••${savedKey.takeLast(4)})\nСекрет: хранится в зашифрованном виде"))
-        card("БЕЗОПАСНОСТЬ", bodyText("Создайте на Bybit отдельный API-ключ с правами только на чтение (Read-Only). Не включайте Withdraw и Trade. Ключи будут храниться на телефоне в зашифрованном хранилище Android. Не отправляйте их в чат и никому не показывайте."))
+        card("БЕЗОПАСНОСТЬ", bodyText("Публичные котировки Bybit уже подключены автоматически — API-ключ для них не нужен. Приватное подключение аккаунта в этой версии ещё не реализовано. Пока НЕ вводите API Key и Secret в эти поля. Когда приватное подключение будет готово, используем отдельный ключ только для чтения, без Trade и Withdraw."))
         content.addView(action("СОХРАНИТЬ ПРОФИЛЬ И КЛЮЧИ") {
             val key = apiKey.text.toString().trim()
             val secret = apiSecret.text.toString()
@@ -410,7 +410,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Ключи удалены с устройства", Toast.LENGTH_LONG).show()
             showTab("Профиль")
         })
-        card("ВАЖНО", bodyText("Подключение ключей к приватным API-запросам пока не активировано. Сейчас приложение продолжает использовать публичные рыночные данные и демо-сделки. Реальные ордера отключены."))
+        card("ВАЖНО", bodyText("Сейчас приложение уже получает публичные данные Bybit без ключей. Поля API в профиле пока не подключены к приватным запросам — не сохраняйте здесь ключи. Реальные ордера отключены."))
     }
 
     private fun showSettings() {
