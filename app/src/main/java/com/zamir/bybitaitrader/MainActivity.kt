@@ -312,7 +312,7 @@ class MainActivity : Activity() {
                     .apply()
                 content.removeAllViews()
                 val message = TextView(this).apply {
-                    text = "Не удалось открыть этот экран. Приложение продолжает работать.\\n\\nРаздел: ${actionName}\\nОшибка: ${t.javaClass.simpleName}\\n${t.message ?: "Без описания"}"
+                    text = "Не удалось открыть этот экран. Приложение продолжает работать.\n\nРаздел: ${actionName}\nОшибка: ${t.javaClass.simpleName}\\n${t.message ?: "Без описания"}"
                     textSize = 14f
                     setTextColor(white)
                     setPadding(dp(16), dp(18), dp(16), dp(18))
@@ -652,7 +652,9 @@ class MainActivity : Activity() {
         } catch (_: java.util.concurrent.RejectedExecutionException) { scanInProgress.set(false) }
     }
 
-    private fun render() {
+    private fun render() = safeUi("Обновление данных на экране") { renderContent() }
+
+    private fun renderContent() {
         val p = getSharedPreferences("paper", 0)
         val balance = p.getFloat("balance", 1000f)
         val daily = p.getFloat("daily", 0f)
