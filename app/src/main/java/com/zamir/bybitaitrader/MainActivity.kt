@@ -219,15 +219,54 @@ class MainActivity : Activity() {
         val symbol = trade.optString("symbol", "Инструмент")
         val side = trade.optString("side", "—")
         val event = trade.optString("event", "TRADE")
+        val closed = event == "CLOSE"
         val entry = trade.optDouble("entry")
         val exit = trade.optDouble("exit")
+        val qty = trade.optDouble("qty")
+        val amount = entry * qty
         val pnl = trade.optDouble("pnl")
-        section("Разбор сделки", symbol + " • " + side)
-        card("СОБЫТИЕ И РЕЗУЛЬТАТ", bodyText(event + " • " + side + "\nВход: " + "%.6f".format(Locale.US, entry) +
-            (if (exit > 0) "\nВыход: " + "%.6f".format(Locale.US, exit) else "") +
-            (if (event == "CLOSE") "\nРезультат: " + "%.2f".format(Locale.US, pnl) + " USDT" else "\nВиртуальная позиция")), if (side == "LONG") green else red)
+        val pct = if (amount > 0) pnl / amount * 100.0 else 0.0
+        val status = when {
+            !closed -> "В РАБОТЕ"
+            pnl > 0.0000001 -> "УСПЕШНАЯ СДЕЛКА"
+            pnl < -0.0000001 -> "УБЫТОЧНАЯ СДЕЛКА"
+            else -> "ЗАКРЫТА В НОЛЬ"
+        }
+        val tint = when {
+            !closed -> blue
+            pnl > 0.0000001 -> green
+            pnl < -0.0000001 -> red
+            else -> muted
+        }
+        val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
+        section("Подробности сделки", symbol + " • " + side)
+        card("СТАТУС: $status", bodyText(
+            "Дата записи: $date\nНаправление: $side\nИнструмент: $symbol"
+        ), tint)
+        card("СУММА И ОБЪЁМ", bodyText(
+            "Количество: " + "%.8f".format(Locale.US, qty) +
+            "\nЦена входа: " + "%.8f".format(Locale.US, entry) +
+            "\nНоминальная сумма позиции: " + "%.2f".format(Locale.US, amount) + " USDT" +
+            "\nРасчёт: цена входа × количество. Это виртуальный объём позиции, не сумма реального списания или маржа."
+        ))
+        card("ФИНАНСОВЫЙ РЕЗУЛЬТАТ", bodyText(
+            if (closed) {
+                "Цена выхода: " + "%.8f".format(Locale.US, exit) +
+                "\n" + (if (pnl >= 0) "Прибыль: +" else "Убыток: ") + "%.4f".format(Locale.US, pnl) + " USDT" +
+                "\nИзменение от номинальной суммы: " + (if (pct >= 0) "+" else "") + "%.2f".format(Locale.US, pct) + "%" +
+                "\nРезультат учитывает расчётную комиссию открытия и закрытия."
+            } else {
+                "Позиция ещё открыта. Итоговая прибыль или убыток будут рассчитаны при виртуальном закрытии по стопу или тейк-профиту."
+            }
+        ), tint)
         val closes = jsonValues(trade.optJSONArray("closes"))
         if (closes.size > 1) card("ГРАФИК ЦЕНЫ • 15 МИН", priceChart(closes, entry, trade.optDouble("sl"), trade.optDouble("tp")))
+        card("ТОЧКИ ВХОДА И ВЫХОДА", bodyText(
+            "Вход: " + "%.8f".format(Locale.US, entry) +
+            (if (closed) "\nВыход: " + "%.8f".format(Locale.US, exit) else "\nВыход: ещё не выполнен") +
+            "\nСтоп-лосс: " + "%.8f".format(Locale.US, trade.optDouble("sl")) +
+            "\nТейк-профит: " + "%.8f".format(Locale.US, trade.optDouble("tp"))
+        ))
         card("ПОЧЕМУ АЛГОРИТМ ВОШЁЛ", bodyText(trade.optString("reason", "Для старой записи подробная причина не сохранялась.")))
         card("ТЕХНИЧЕСКИЕ ПОКАЗАТЕЛИ", bodyText(
             "Оценка: " + trade.optInt("score") + "/99\nRSI 14: " + "%.1f".format(Locale.US, trade.optDouble("rsi")) +
@@ -236,13 +275,8 @@ class MainActivity : Activity() {
             "\nATR 14: " + "%.6f".format(Locale.US, trade.optDouble("atr")) +
             "\nНовостной индекс: " + trade.optInt("newsScore")
         ))
-        card("УРОВНИ И РИСК", bodyText(
-            "Стоп-лосс: " + trade.optDouble("sl") + "\nТейк-профит: " + trade.optDouble("tp") +
-            "\nКоличество: " + trade.optDouble("qty") + "\nРиск на вход: около 0,25% виртуального баланса."
-        ))
         card("НОВОСТНОЙ ФОН", bodyText("Новостной индекс на момент решения: " + trade.optInt("newsScore") +
             ". Отдельная привязка публикаций к монете пока не выполняется; общая RSS-лента доступна в разделе «Новости»."))
-        card("УСЛОВИЯ ОТМЕНЫ СЦЕНАРИЯ", bodyText("Сценарий перестаёт соответствовать правилам, если EMA 9/21 меняют направление, RSI выходит из диапазона подтверждения или цена достигает стоп-лосса. Прошлая причина входа не гарантирует дальнейшего движения."))
         content.addView(action("‹  Назад к истории") { showTab("История") })
     }
 
@@ -524,7 +558,7 @@ class MainActivity : Activity() {
     }
 
     private fun showHistory() {
-        section("История сделок", "Одна карточка на сделку — нажмите для графика и полного разбора")
+        section("История сделок", "Каждая сделка отдельно: статус, сумма, вход, выход и финансовый результат")
         card("ДЕМО-СЧЁТ", account)
         val items = org.json.JSONArray(getSharedPreferences("paper", 0).getString("history", "[]"))
         val latestByTrade = linkedMapOf<String, org.json.JSONObject>()
@@ -547,16 +581,34 @@ class MainActivity : Activity() {
             val side = trade.optString("side", "—")
             val entry = trade.optDouble("entry")
             val exit = trade.optDouble("exit")
+            val qty = trade.optDouble("qty")
+            val notional = entry * qty
             val pnl = trade.optDouble("pnl")
-            val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
-            val title = (if (closed) "ЗАКРЫТА" else "ОТКРЫТА") + " • " + symbol + " • " + side
-            val detail = "Вход: " + "%.6f".format(Locale.US, entry) +
-                (if (closed) " | Выход: " + "%.6f".format(Locale.US, exit) else " | Сделка ещё открыта") +
-                (if (closed) " | PnL: " + "%.2f".format(Locale.US, pnl) + " USDT" else "") +
-                "\n" + date + " • Нажмите для графика, индикаторов и причин входа"
-            clickableCard(title, detail, if (closed && pnl < 0) red else if (closed) green else blue) {
-                showTradeDetail(trade)
+            val status = when {
+                !closed -> "В РАБОТЕ"
+                pnl > 0.0000001 -> "УСПЕШНАЯ СДЕЛКА"
+                pnl < -0.0000001 -> "УБЫТОЧНАЯ СДЕЛКА"
+                else -> "ЗАКРЫТА В НОЛЬ"
             }
+            val result = if (closed) {
+                val pct = if (notional > 0) pnl / notional * 100.0 else 0.0
+                (if (pnl > 0) "+" else "") + "%.2f".format(Locale.US, pnl) + " USDT (" +
+                    (if (pct > 0) "+" else "") + "%.2f".format(Locale.US, pct) + "% от суммы позиции)"
+            } else "Результат ещё не зафиксирован"
+            val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(java.util.Date(trade.optLong("time")))
+            val title = "$status • $symbol • $side"
+            val detail = "Сумма позиции: " + "%.2f".format(Locale.US, notional) + " USDT" +
+                " | Количество: " + "%.6f".format(Locale.US, qty) +
+                "\nВход: " + "%.6f".format(Locale.US, entry) +
+                (if (closed) " | Выход: " + "%.6f".format(Locale.US, exit) else " | Ожидает закрытия") +
+                "\nРезультат: $result\n$date • Нажмите, чтобы открыть подробный разбор и график"
+            val tint = when {
+                !closed -> blue
+                pnl > 0.0000001 -> green
+                pnl < -0.0000001 -> red
+                else -> muted
+            }
+            clickableCard(title, detail, tint) { showTradeDetail(trade) }
         }
         section("ТЕСТИРОВАНИЕ СТРАТЕГИЙ")
         card("РЕЗУЛЬТАТЫ", tests)
