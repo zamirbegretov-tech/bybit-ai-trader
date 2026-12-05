@@ -114,6 +114,14 @@ class MarketForegroundService : Service() {
         super.onDestroy()
     }
 
+    // Android 15 enforces a six-hour daily limit for dataSync foreground services.
+    // Stop cleanly when the system signals that limit; WorkManager remains as fallback.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handler.removeCallbacksAndMessages(null)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
