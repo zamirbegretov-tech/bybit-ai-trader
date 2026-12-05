@@ -64,6 +64,16 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         installCrashLogger()
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7108)
+        }
+        try {
+            val serviceIntent = android.content.Intent(this, MarketForegroundService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+        } catch (e: Exception) {
+            Log.e("BybitAITrader", "Не удалось запустить фоновый сервис", e)
+        }
         window.statusBarColor = bg
         window.navigationBarColor = bg
         val req = PeriodicWorkRequestBuilder<MarketWorker>(15, TimeUnit.MINUTES)
