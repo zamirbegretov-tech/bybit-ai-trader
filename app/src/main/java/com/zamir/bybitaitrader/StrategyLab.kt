@@ -53,9 +53,8 @@ object StrategyLab {
         val results=(0..2).map { run(v,it) }
         val p=ctx.getSharedPreferences("strategy_lab",Context.MODE_PRIVATE)
         val weights=results.mapIndexed { i,x ->
-            val old=p.getFloat("w$i",1f).toDouble().coerceIn(0.5,1.5)
             val delta=if(x.trades>=3) (x.quality*3.0).coerceIn(-0.15,0.15) else 0.0
-            (old+delta).coerceIn(0.5,1.5)
+            (1.0+delta).coerceIn(0.5,1.5)
         }
         p.edit().apply { weights.forEachIndexed { i,w -> putFloat("w$i",w.toFloat()) } }.apply()
         val chosen=results.indices.maxByOrNull { i ->
