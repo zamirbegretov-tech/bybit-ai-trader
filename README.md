@@ -3,6 +3,8 @@
 ## Implemented
 - Reads Bybit V5 linear tickers and filters active-looking USDT perpetuals by 24h turnover (currently >= $1M).
 - Concurrent 15m candle analysis with EMA 9/21, RSI 14 and ATR 14.
+- New Listing Radar checks Bybit spot and linear instrument metadata for USDT listings launched in the last 30 days.
+- Pump/dump watchlist flags unusually large 24h changes or ranges on linear USDT tickers, subject to a minimum $2M turnover filter. This is an alert/watchlist only; it does not automatically trade new listings.
 - CoinDesk and Cointelegraph RSS headlines with transparent keyword scoring (not an AI language model).
 - Autonomous paper account only: virtual $1,000, nominal 0.25% risk per trade, ATR stop, 2R target, approximate fees, one open position, maximum 1x virtual-equity notional, 1% daily loss stop, 30-minute cooldown after a loss, pause after three consecutive losses and max 10 entries/day. All order simulation is local; no exchange order endpoint is called.
 - Decision journal records virtual entry/exit, symbol, side, size, signal score, reason and realized PnL (last 100 events).
@@ -15,6 +17,8 @@
 - Demo mode runs autonomously when the app scan executes; Android WorkManager is not a guaranteed 24/7 scheduler. Keep the app available and network-connected for more frequent scans.
 
 ## Not implemented yet
+- Full market microstructure suite (live order-book imbalance, recent trade flow, funding, open interest, long/short ratio and liquidation stream) is not yet integrated. These are available through Bybit public V5 endpoints and should be added with rate-limit-aware sampling.
+- TradingView chart integration is not yet present. The free Lightweight Charts library can render our own Bybit feed; TradingView widgets do not expose an API for extracting TradingView indicator values or private account data. The proprietary Advanced Charts library is not generally licensed for personal hobby use.
 - No real AI/LLM model is connected. Real AI analysis needs a model endpoint and a secured backend; putting a provider secret directly in an APK is unsafe.
 - No live Bybit master-trader leaderboard/copy-trade feed is connected. Bybit's public V5 market API documents market data, but the leaderboard/open-position data needs a verified supported source. Third-party leaderboard aggregators may require their own API key and usage limits. Do not treat leaderboard ROI alone as proof of skill.
 - No automatic copying of other traders, no live orders, and no exchange API keys.
