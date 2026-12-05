@@ -33,7 +33,7 @@ object NewListingRadar {
                     val symbol = x.optString("symbol")
                     val launch = x.optString("launchTime").toLongOrNull() ?: 0L
                     if (symbol.endsWith("USDT") && x.optString("status") == "Trading" && launch in cutoff..now) {
-                        fresh.add("$symbol (\${(now - launch) / 86_400_000L} дн.)")
+                        fresh.add(symbol + " (" + ((now - launch) / 86_400_000L) + " дн.)")
                     }
                 }
             } catch (_: Exception) { }
@@ -53,7 +53,7 @@ object NewListingRadar {
                 val range = if (low > 0.0) (high - low) / low else 0.0
                 if (turnover >= 2_000_000.0 && (abs(change) >= 0.20 || range >= 0.30)) {
                     val label = if (change >= 0) "рост" else "падение"
-                    movers.add(abs(change) to "$symbol: $label \${String.format(Locale.US, "%.1f", change * 100)}%, оборот $ \${String.format(Locale.US, "%.1f", turnover / 1_000_000)}M")
+                    movers.add(abs(change) to (symbol + ": " + label + " " + String.format(Locale.US, "%.1f", change * 100) + "%, оборот $" + String.format(Locale.US, "%.1f", turnover / 1_000_000) + "M"))
                 }
             }
         } catch (_: Exception) { }
