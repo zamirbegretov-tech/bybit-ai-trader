@@ -553,12 +553,16 @@ class MainActivity : Activity() {
             val date = item.optString("date", "")
             val title = item.optString("title", "Заголовок недоступен")
             val summary = item.optString("summary", "Описание недоступно")
+            val assets = item.optJSONArray("assets")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+            val impact = item.optString("impact", "Тональность не определена")
             val url = item.optString("url", "")
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(label("🇷🇺 ПЕРЕВОД НА РУССКИЙ", 10f, green, true))
                 addView(label(title, 16f, white, true))
                 addView(label(summary, 13f, Color.rgb(205, 215, 227)))
+                addView(label("Оценка тональности: " + impact, 12f, if (item.optInt("sentimentScore") > 0) green else if (item.optInt("sentimentScore") < 0) red else muted, true))
+                addView(label("Связанные активы: " + if (assets.isEmpty()) "не определены" else assets.joinToString(", "), 12f, blue))
                 addView(label("Источник: " + source, 11f, muted))
                 if (date.isNotBlank()) addView(label(date, 10f, muted))
             }
