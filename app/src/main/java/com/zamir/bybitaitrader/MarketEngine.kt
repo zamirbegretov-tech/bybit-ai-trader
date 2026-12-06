@@ -14,12 +14,8 @@ import kotlin.math.min
 
 data class Signal(val symbol:String,val price:Double,val rsi:Double,val atr:Double,val side:String,val score:Int,val closes:List<Double>)
 object MarketEngine {
- private fun apiHosts():List<String> {
-  val region=Locale.getDefault().country.uppercase(Locale.ROOT)
-  val eea=setOf("AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IS","IE","IT","LV","LI","LT","LU","MT","NL","NO","PL","PT","RO","SK","SI","ES","SE")
-  return if(region in eea) listOf("https://api.bybit.eu","https://api.bytick.com","https://api.bybit.com")
-  else listOf("https://api.bybit.com","https://api.bytick.com","https://api.bybit.eu")
- }
+ private fun apiHosts():List<String> =
+  listOf("https://api.bybit.eu","https://api.bytick.com","https://api.bybit.com")
  private fun get(u:String):String {
   val isBybit=u.startsWith("https://api.bybit.com")
   val path=if(isBybit) u.removePrefix("https://api.bybit.com") else ""
