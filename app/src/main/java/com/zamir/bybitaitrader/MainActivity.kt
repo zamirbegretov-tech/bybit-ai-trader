@@ -742,9 +742,11 @@ class MainActivity : Activity() {
                     if (!isFinishing && !isDestroyed) runOnUiThread {
                         if (!isFinishing && !isDestroyed) { status.text = result; render() }
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.e("BybitAITrader", "Ошибка обновления рынка", error)
+                    val details = (error.message ?: error.javaClass.simpleName).replace(Regex("\\s+"), " ").take(180)
                     if (!isFinishing && !isDestroyed) runOnUiThread {
-                        if (!isFinishing && !isDestroyed) { status.text = "Ошибка обновления рынка"; render() }
+                        if (!isFinishing && !isDestroyed) { status.text = "Ошибка рынка: $details"; render() }
                     }
                 } finally { scanInProgress.set(false) }
             }
