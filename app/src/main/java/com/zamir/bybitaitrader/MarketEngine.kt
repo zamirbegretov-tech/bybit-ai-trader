@@ -17,7 +17,9 @@ object MarketEngine {
  // Global Bybit accounts (including accounts registered on the international site).
  // Do not infer the account's API region from the phone's VPN/IP location.
  private fun apiHosts():List<String> =
-  listOf("https://api.bybit.com","https://api.bytick.com")
+  // api.bytick.com is tried first because the user's network receives a CloudFront country block on api.bybit.com.
+  // Keep the standard hostname as fallback for networks where it is reachable.
+  listOf("https://api.bytick.com","https://api.bybit.com")
  private fun get(u:String):String {
   val isBybit=u.startsWith("https://api.bybit.com")
   val path=if(isBybit) u.removePrefix("https://api.bybit.com") else ""
@@ -33,7 +35,7 @@ object MarketEngine {
      c.readTimeout=16000
      c.requestMethod="GET"
      c.instanceFollowRedirects=true
-     c.setRequestProperty("User-Agent","BybitAITrader/0.9.3 Android")
+     c.setRequestProperty("User-Agent","BybitAITrader/0.9.6 Android")
      c.setRequestProperty("Accept","application/json")
      c.setRequestProperty("Cache-Control","no-cache")
      val code=c.responseCode
