@@ -14,8 +14,10 @@ import kotlin.math.min
 
 data class Signal(val symbol:String,val price:Double,val rsi:Double,val atr:Double,val side:String,val score:Int,val closes:List<Double>)
 object MarketEngine {
+ // Global Bybit accounts (including accounts registered on the international site).
+ // Do not infer the account's API region from the phone's VPN/IP location.
  private fun apiHosts():List<String> =
-  listOf("https://api.bybit.eu","https://api.bytick.com","https://api.bybit.com")
+  listOf("https://api.bybit.com","https://api.bytick.com")
  private fun get(u:String):String {
   val isBybit=u.startsWith("https://api.bybit.com")
   val path=if(isBybit) u.removePrefix("https://api.bybit.com") else ""
@@ -62,7 +64,7 @@ object MarketEngine {
    }
    if(!retryOnNextHost && lastError!=null) break
   }
-  throw IllegalStateException("Не удалось подключиться к публичному API Bybit (EU и резервные адреса). Последняя ошибка: ${lastError?.message?: "нет ответа"}",lastError)
+  throw IllegalStateException("Не удалось подключиться к глобальному публичному API Bybit (основной и резервный адреса). Последняя ошибка: ${lastError?.message?: "нет ответа"}",lastError)
  }
  fun getPublicApiJson(path:String):JSONObject = api(path)
  private fun api(u:String):JSONObject{
