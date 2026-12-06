@@ -14,43 +14,61 @@ import kotlin.math.min
 
 data class Signal(val symbol:String,val price:Double,val rsi:Double,val atr:Double,val side:String,val score:Int,val closes:List<Double>)
 object MarketEngine {
+ private fun apiHosts():List<String> {
+  val region=Locale.getDefault().country.uppercase(Locale.ROOT)
+  val eea=setOf("AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IS","IE","IT","LV","LI","LT","LU","MT","NL","NO","PL","PT","RO","SK","SI","ES","SE")
+  return if(region in eea) listOf("https://api.bybit.eu","https://api.bytick.com","https://api.bybit.com")
+  else listOf("https://api.bybit.com","https://api.bytick.com","https://api.bybit.eu")
+ }
  private fun get(u:String):String {
+  val isBybit=u.startsWith("https://api.bybit.com")
+  val path=if(isBybit) u.removePrefix("https://api.bybit.com") else ""
+  val urls=if(isBybit) apiHosts().map{it+path} else listOf(u)
   var lastError:Exception?=null
-  for(attempt in 0..2){
-   var c:HttpURLConnection?=null
-   try{
-    c=URL(u).openConnection() as HttpURLConnection
-    c.connectTimeout=12000
-    c.readTimeout=20000
-    c.requestMethod="GET"
-    c.instanceFollowRedirects=true
-    c.setRequestProperty("User-Agent","BybitAITrader/0.9.2")
-    c.setRequestProperty("Accept","application/json")
-    val code=c.responseCode
-    val stream=if(code in 200..299)c.inputStream else c.errorStream
-    val body=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
-    if(code !in 200..299){
-     val failure=java.io.IOException("HTTP $code: ${body.take(180)}")
-     if((code==408||code==429||code>=500)&&attempt<2){
-      lastError=failure
-      Thread.sleep(800L*(attempt+1))
+  for(endpoint in urls){
+   var retryOnNextHost=false
+   for(attempt in 0..1){
+    var c:HttpURLConnection?=null
+    try{
+     c=URL(endpoint).openConnection() as HttpURLConnection
+     c.connectTimeout=10000
+     c.readTimeout=16000
+     c.requestMethod="GET"
+     c.instanceFollowRedirects=true
+     c.setRequestProperty("User-Agent","BybitAITrader/0.9.3 Android")
+     c.setRequestProperty("Accept","application/json")
+     c.setRequestProperty("Cache-Control","no-cache")
+     val code=c.responseCode
+     val stream=if(code in 200..299)c.inputStream else c.errorStream
+     val body=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+     if(code in 200..299)return body
+     val failure=java.io.IOException("HTTP $code от ${URL(endpoint).host}: ${body.take(140)}")
+     lastError=failure
+     if(code==403||code==404||code>=500){
+      retryOnNextHost=true
+      break
+     }
+     if((code==408||code==429)&&attempt<1){
+      Thread.sleep(900L)
       continue
      }
-     throw failure
-    }
-    return body
-   }catch(ex:Exception){
-    val retryable=ex is java.io.IOException && !ex.message.orEmpty().startsWith("HTTP 4")
-    if(retryable&&attempt<2){
-     lastError=ex
-     Thread.sleep(800L*(attempt+1))
-     continue
-    }
-    throw IllegalStateException("Запрос Bybit ${u.substringBefore("?")}: ${ex.javaClass.simpleName}: ${ex.message?: "без подробностей"}",ex)
-   }finally{c?.disconnect()}
+     throw IllegalStateException("Bybit ${URL(endpoint).host}: ${failure.message}",failure)
+    }catch(ex:Exception){
+     if(ex is InterruptedException){Thread.currentThread().interrupt();throw ex}
+     if(ex is java.io.IOException){
+      lastError=ex
+      if(attempt<1){Thread.sleep(500L);continue}
+      retryOnNextHost=true
+      break
+     }
+     throw IllegalStateException("Запрос ${URL(endpoint).host}: ${ex.message?:ex.javaClass.simpleName}",ex)
+    }finally{c?.disconnect()}
+   }
+   if(!retryOnNextHost && lastError!=null) break
   }
-  throw IllegalStateException("Bybit не ответил после 3 попыток: ${lastError?.message?: "неизвестная ошибка"}",lastError)
+  throw IllegalStateException("Не удалось подключиться к публичному API Bybit (EU и резервные адреса). Последняя ошибка: ${lastError?.message?: "нет ответа"}",lastError)
  }
+ fun getPublicApiJson(path:String):JSONObject = api(path)
  private fun api(u:String):JSONObject{
   var lastMessage="неизвестная ошибка"
   for(attempt in 0..2){
