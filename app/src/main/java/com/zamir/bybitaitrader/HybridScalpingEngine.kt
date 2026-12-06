@@ -159,3 +159,4 @@ object HybridScalpingEngine {
         null
     }
 }
+}
