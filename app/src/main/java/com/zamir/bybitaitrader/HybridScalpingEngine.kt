@@ -38,7 +38,7 @@ object HybridScalpingEngine {
         j.optJSONObject("result")?.optJSONArray(key) ?: JSONArray()
     private fun n(a: JSONArray, i: Int): Double = a.optString(i).toDoubleOrNull() ?: 0.0
 
-    fun evaluate(symbol: String): HybridDecision? = try {
+    fun evaluate(symbol: String): HybridDecision? {\n      return try {
         val kl = rows(MarketEngine.getPublicApiJson(
             "/v5/market/kline?category=linear&symbol=$symbol&interval=5&limit=80"
         ), "list")
