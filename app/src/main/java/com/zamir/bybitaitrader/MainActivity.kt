@@ -472,7 +472,7 @@ class MainActivity : Activity() {
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
         card("СОСТОЯНИЕ СИСТЕМЫ", bodyText(status.text.toString()))
         card("ДЕМО-СЧЁТ", account)
-        card("ОТКРЫТАЯ ПОЗИЦИЯ", position)
+        card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         section("Быстрый доступ")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Рынок", "AI-трейдер", "Сканер", "История").forEach { name ->
@@ -484,7 +484,7 @@ class MainActivity : Activity() {
         section("Последние сигналы")
         card("СИГНАЛЫ РЫНКА", signals, green)
         card("АКТИВНОСТЬ AI", bodyText("Автоматический анализ рынка включён. Сделки выполняются только на виртуальном демо-счёте."))
-        card("РИСК-КОНТРОЛЬ", bodyText("Риск на сделку 0,25% • дневной стоп 1% • максимум 10 входов в день • пауза после серии убытков."))
+        card("РИСК-КОНТРОЛЬ", bodyText("Риск на сделку 0,25% • до 3 позиций одновременно • общая экспозиция до 1x баланса • дневной стоп 1%."))
     }
 
     private fun showMarket() {
@@ -492,7 +492,7 @@ class MainActivity : Activity() {
         content.addView(action("↻  Обновить рынок") { refresh(true) })
         card("СТАТУС СКАНИРОВАНИЯ", bodyText(status.text.toString()))
         card("ТОРГОВЫЕ СИГНАЛЫ", signals, green)
-        card("ОТКРЫТАЯ ДЕМО-ПОЗИЦИЯ", position)
+        card("ОТКРЫТЫЕ ДЕМО-ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Сканер анализирует доступные ликвидные USDT-контракты. Сигналы основаны на технических правилах и не являются гарантией движения цены."))
     }
 
@@ -501,13 +501,13 @@ class MainActivity : Activity() {
         val state = label("● ДЕМО-РЕЖИМ АКТИВЕН", 14f, green, true)
         card("СТАТУС АВТОТРЕЙДЕРА", state)
         card("БАЛАНС И РЕЗУЛЬТАТ", account)
-        val openRaw = getSharedPreferences("paper", 0).getString("pos", "") ?: ""
-        if (openRaw.isBlank()) card("ТЕКУЩАЯ ПОЗИЦИЯ", position)
-        else {
-            val open = org.json.JSONObject(openRaw)
-            clickableCard("ОТКРЫТАЯ СДЕЛКА • " + open.optString("sym") + " • " + open.optString("side"),
+        val openPositions = org.json.JSONArray(getSharedPreferences("paper", 0).getString("positions", "[]"))
+        if (openPositions.length() == 0) card("ТЕКУЩИЕ ПОЗИЦИИ", position)
+        else for (i in 0 until openPositions.length()) {
+            val open = openPositions.optJSONObject(i) ?: continue
+            clickableCard("ПОЗИЦИЯ ${i + 1}/${openPositions.length()} • " + open.optString("sym") + " • " + open.optString("side"),
                 "Вход: " + open.optDouble("entry") + " | SL: " + open.optDouble("sl") + " | TP: " + open.optDouble("tp") + "\nНажмите для полного разбора.",
-                if (open.optString("side") == "LONG") green else red) { showTradeDetail(open.put("event", "OPEN").put("symbol", open.optString("sym")) ) }
+                if (open.optString("side") == "LONG") green else red) { showTradeDetail(open.put("event", "OPEN").put("symbol", open.optString("sym"))) }
         }
         card("СТРАТЕГИИ И ТЕСТИРОВАНИЕ", tests)
         card("ПРАВИЛА РАБОТЫ", bodyText("AI-модуль использует индикаторные правила и адаптивное сравнение стратегий. Это пока не обученная нейросеть. Все входы и выходы виртуальные; реальные ордера отключены."))
@@ -663,29 +663,28 @@ class MainActivity : Activity() {
         content.addView(action(if (tpPercent == 5f) "✓ TAKE PROFIT 5% • РЕКОМЕНДУЕМЫЙ" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
             setTakeProfitPercent(5f)
         })
-        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25% виртуального баланса\n• Максимальная экспозиция: 1x баланса\n• Стоп по убытку: по волатильности (ATR)\n• Дневной стоп: 1%\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
-        card("АКТИВНАЯ ПОЗИЦИЯ", position)
+        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25% виртуального баланса\n• Максимальная экспозиция: 1x баланса\n• Стоп по убытку: по волатильности (ATR)\n• Дневной стоп: 1%\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Общая экспозиция всех позиций не выше 1x баланса\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются. Take Profit контролируется при обновлении рыночных данных; фактическое исполнение по заданной цене не гарантируется."))
     }
 
     private fun setTakeProfitPercent(percent: Float) {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
         prefs.edit().putFloat("tpPercent", percent).apply()
-        val raw = prefs.getString("pos", "") ?: ""
-        if (raw.isNotBlank()) {
-            try {
-                val pos = org.json.JSONObject(raw)
+        try {
+            val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
+            for (i in 0 until positions.length()) {
+                val pos = positions.optJSONObject(i) ?: continue
                 val entry = pos.optDouble("entry")
                 if (entry > 0.0) {
-                    val target = if (pos.optString("side") == "LONG") entry * (1.0 + percent / 100.0)
-                        else entry * (1.0 - percent / 100.0)
-                    pos.put("tp", target)
-                    prefs.edit().putString("pos", pos.toString()).apply()
+                    pos.put("tp", if (pos.optString("side") == "LONG") entry * (1.0 + percent / 100.0)
+                        else entry * (1.0 - percent / 100.0))
                 }
-            } catch (e: Exception) {
-                Toast.makeText(this, "Не удалось обновить цель открытой позиции: ${e.message}", Toast.LENGTH_LONG).show()
-                return
             }
+            prefs.edit().putString("positions", positions.toString()).apply()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось обновить цели открытых позиций: ${e.message}", Toast.LENGTH_LONG).show()
+            return
         }
         Toast.makeText(this, "Take Profit установлен: ${"%.0f".format(Locale.US, percent)}%", Toast.LENGTH_SHORT).show()
         showRisk()
@@ -802,11 +801,13 @@ class MainActivity : Activity() {
         val daily = p.getFloat("daily", 0f)
         val trades = p.getInt("trades", 0)
         account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Входов: $trades"
-        val raw = p.getString("pos", "") ?: ""
-        position.text = if (raw.isBlank()) "Открытых позиций нет" else try {
-            val j = org.json.JSONObject(raw)
-            "${j.optString("side")}  ${j.optString("sym")}\nВход: ${j.optDouble("entry")}   •   SL: ${j.optDouble("sl")}   •   TP: ${j.optDouble("tp")}"
-        } catch (_: Exception) { "Демо-позиция открыта" }
+        val openPositions = org.json.JSONArray(p.getString("positions", "[]"))
+        position.text = if (openPositions.length() == 0) "Открытых позиций нет" else
+            (0 until openPositions.length()).mapNotNull { i ->
+                openPositions.optJSONObject(i)?.let { j ->
+                    "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\nВход: ${j.optDouble("entry")}   •   SL: ${j.optDouble("sl")}   •   TP: ${j.optDouble("tp")}"
+                }
+            }.joinToString("\n\n")
         signals.text = p.getString("signals", "Пока нет сигналов") ?: ""
         news.text = "Новостной индекс: ${p.getInt("newsScore", 0)}\n" + (p.getString("news", "Новостей пока нет") ?: "")
         tests.text = p.getString("backtest", "Исторический тест ещё не готов") ?: ""
