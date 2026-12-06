@@ -8,25 +8,13 @@ import kotlin.math.abs
 
 /** Discovery-only monitor: fresh listings and abnormal moves. Never opens positions. */
 object NewListingRadar {
-    private fun get(path: String): JSONObject {
-        val c = URL("https://api.bybit.com$path").openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 12000
-        c.setRequestProperty("User-Agent", "BybitDemo/0.4")
-        return try {
-            val result = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            check(result.optInt("retCode", -1) == 0) { result.optString("retMsg", "Bybit API error") }
-            result
-        } finally { c.disconnect() }
-    }
-
     fun scan(): Pair<String, String> {
         val now = System.currentTimeMillis()
         val cutoff = now - 30L * 24 * 60 * 60 * 1000
         val fresh = mutableSetOf<String>()
         for (category in listOf("spot", "linear")) {
             try {
-                val list = get("/v5/market/instruments-info?category=$category&limit=1000")
+                val list = MarketEngine.getPublicApiJson("/v5/market/instruments-info?category=$category&limit=1000")
                     .getJSONObject("result").getJSONArray("list")
                 for (i in 0 until list.length()) {
                     val x = list.getJSONObject(i)
@@ -40,7 +28,7 @@ object NewListingRadar {
         }
         val movers = mutableListOf<Pair<Double, String>>()
         try {
-            val tickers = get("/v5/market/tickers?category=linear")
+            val tickers = MarketEngine.getPublicApiJson("/v5/market/tickers?category=linear")
                 .getJSONObject("result").getJSONArray("list")
             for (i in 0 until tickers.length()) {
                 val x = tickers.getJSONObject(i)
