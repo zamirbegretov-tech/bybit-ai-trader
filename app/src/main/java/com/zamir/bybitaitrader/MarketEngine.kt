@@ -99,7 +99,8 @@ object MarketEngine {
  var lastLossAt=prefs.getLong("lastLossAt",0L)
  // Manage every open virtual position independently.
  for(i in positions.length()-1 downTo 0){
-  val p=positions.optJSONObject(i)?:run{positions.remove(i);continue}
+  val p=positions.optJSONObject(i)
+  if(p==null){positions.remove(i);continue}
   val s=data.firstOrNull{it.symbol==p.optString("sym")}?:continue
   val long=p.optString("side")=="LONG"
   val exit=if(long&&s.price<=p.optDouble("sl"))p.optDouble("sl") else if(long&&s.price>=p.optDouble("tp"))p.optDouble("tp") else if(!long&&s.price>=p.optDouble("sl"))p.optDouble("sl") else if(!long&&s.price<=p.optDouble("tp"))p.optDouble("tp") else 0.0
