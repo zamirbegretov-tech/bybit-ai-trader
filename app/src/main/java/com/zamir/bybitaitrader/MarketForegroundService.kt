@@ -29,7 +29,7 @@ class MarketForegroundService : Service() {
                         MarketEngine.scan(applicationContext)
                         "Сканирование завершено"
                     } catch (error: Exception) {
-                        "Нет обновления рынка • ${error.javaClass.simpleName}"
+                        "Нет обновления • ${(error.message ?: error.javaClass.simpleName).take(90)}"
                     } finally {
                         scanning.set(false)
                     }
