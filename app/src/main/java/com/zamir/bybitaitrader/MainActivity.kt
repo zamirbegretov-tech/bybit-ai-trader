@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         installCrashLogger()
+        migrateRiskProfile()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7108)
@@ -516,23 +517,95 @@ class MainActivity : Activity() {
         card("ПРАВИЛА РАБОТЫ", bodyText("AI-модуль использует индикаторные правила и адаптивное сравнение стратегий. Это пока не обученная нейросеть. Все входы и выходы виртуальные; реальные ордера отключены."))
     }
 
+    private fun scoreMeter(title: String, value: Int, maxValue: Int, tint: Int): View {
+        val safeMax = maxValue.coerceAtLeast(1)
+        val score = value.coerceIn(0, safeMax)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        row.addView(label(title, 12f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("$score/$safeMax", 12f, tint, true))
+        wrap.addView(row)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = safeMax
+            progress = score
+            progressTintList = android.content.res.ColorStateList.valueOf(tint)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(panel2)
+            minimumHeight = dp(7)
+        }
+        wrap.addView(bar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(5) })
+        return wrap
+    }
+
+    private fun hybridMetricCard(item: org.json.JSONObject) {
+        val symbol = item.optString("symbol", "—")
+        val side = item.optString("side", "WAIT")
+        val score = item.optInt("score")
+        val tint = if (side == "LONG") green else if (side == "SHORT") red else blue
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val headline = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        headline.addView(label(side, 13f, tint, true), LinearLayout.LayoutParams(0, -2, 1f))
+        headline.addView(label("$score/100", 20f, tint, true))
+        body.addView(headline)
+        body.addView(scoreMeter("Импульс • ускорение цены", item.optInt("impulse"), 20, blue))
+        body.addView(scoreMeter("Откат • вход по тренду", item.optInt("pullback"), 20, Color.rgb(174, 112, 255)))
+        body.addView(scoreMeter("Стакан и поток сделок", item.optInt("flow"), 25, green))
+        val trapPenalty = item.optInt("trapPenalty").coerceIn(0, 50)
+        body.addView(scoreMeter("Фильтр ловушек • остаток доверия", 100 - trapPenalty * 2, 100, if (trapPenalty >= 20) red else Color.rgb(235, 177, 64)))
+        val closes = item.optJSONArray("closes") ?: org.json.JSONArray()
+        val values = (0 until closes.length()).map { closes.optDouble(it) }.filter { it > 0.0 }
+        if (values.size >= 2) {
+            val low = values.minOrNull() ?: 0.0
+            val high = values.maxOrNull() ?: low
+            val spark = values.joinToString("") { v ->
+                val blocks = "▁▂▃▄▅▆▇█"
+                blocks[if (high <= low) 3 else (((v - low) / (high - low) * 7).toInt().coerceIn(0, 7))]
+                    .toString()
+            }
+            body.addView(label("ГРАФИК ЦЕНЫ  •  5М", 10f, muted, true).apply { setPadding(0, dp(9), 0, dp(2)) })
+            body.addView(label(spark, 22f, if (values.last() >= values.first()) green else red, true))
+        }
+        body.addView(label("Спред: %.3f%%  •  Цена: %s".format(Locale.US, item.optDouble("spread"), "%.6f".format(Locale.US, item.optDouble("price"))), 11f, muted))
+        body.addView(label(item.optString("reason"), 11f, muted).apply { setPadding(0, dp(7), 0, 0) })
+        card("$symbol  •  ГИБРИДНЫЙ СИГНАЛ", body, tint)
+    }
+
     private fun showHybrid() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
         val active = prefs.getString("strategyMode", "hybrid") == "hybrid"
-        section("Гибридный скальпинг", "Отдельный режим анализа 5-минутных движений • только демосделки")
-        card("СОСТОЯНИЕ РЕЖИМА", bodyText(if (active) "● ГИБРИДНЫЙ РЕЖИМ ВКЛЮЧЁН" else "○ Классический режим активен"), if (active) green else muted)
+        section("Гибридный скальпинг", "Биржевая панель сигналов • 5-минутный анализ • демосделки")
+        card("РЕЖИМ", bodyText(if (active) "● ГИБРИДНЫЙ СКАЛЬПИНГ АКТИВЕН" else "○ Классический режим активен"), if (active) green else muted)
         content.addView(action(if (active) "ОТКЛЮЧИТЬ ГИБРИДНЫЙ РЕЖИМ" else "ВКЛЮЧИТЬ ГИБРИДНЫЙ РЕЖИМ") {
             prefs.edit().putString("strategyMode", if (active) "classic" else "hybrid").apply()
             Toast.makeText(this, if (active) "Включён классический режим" else "Включён гибридный скальпинг", Toast.LENGTH_SHORT).show()
             refresh(true)
             showTab("Гибридный скальпинг")
         })
-        card("4 МЕХАНИЗМА АНАЛИЗА", bodyText("1. Импульс: ускорение цены и поток рыночных сделок.\\n2. Откат: поиск коррекции к локальному диапазону в направлении тренда.\\n3. Стакан и поток сделок: баланс заявок покупателей/продавцов и объём недавних исполнений.\\n4. Фильтр ловушек: расхождение цены и потока, резкий рост OI без подтверждения, экстремальный funding и широкий спред."))
-        card("ПОСЛЕДНИЙ ГИБРИДНЫЙ АНАЛИЗ", bodyText(prefs.getString("hybridReport", "После первого сканирования здесь появятся оценки монет.") ?: "Нет данных"))
-        card("ОГРАНИЧЕНИЯ", bodyText("Сканируются до 10 наиболее ликвидных контрактов дополнительными публичными запросами. Вход — только при оценке от 65/100 и подтверждении направления. При неполных данных или широком спреде бот пропускает сделку. Это анализ наблюдаемых рыночных признаков, а не доказательство действий манипулятора."))
-        card("ЗАЩИТА ДЕМО-СЧЁТА", bodyText("Риск 0,25% на сделку • максимум 3 позиции • дневной стоп 1% • до 10 входов в день • пауза после убытка 30 минут • остановка после 3 убытков подряд. TP остаётся 4% или 5% по настройке."))
+        section("4 КЛЮЧЕВЫХ МЕХАНИЗМА", "Цветные шкалы показывают вклад каждого фильтра")
+        val mechanism = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        mechanism.addView(scoreMeter("① Импульс • ускорение цены и агрессивные сделки", 20, 20, blue))
+        mechanism.addView(scoreMeter("② Откат • коррекция к тренду", 20, 20, Color.rgb(174, 112, 255)))
+        mechanism.addView(scoreMeter("③ Стакан и поток • дисбаланс сторон", 25, 25, green))
+        mechanism.addView(scoreMeter("④ Фильтр ловушек • штраф за конфликт сигналов", 0, 30, red))
+        card("КАК ЧИТАТЬ ПАНЕЛЬ", mechanism)
+        val metrics = org.json.JSONArray(prefs.getString("hybridMetrics", "[]"))
+        section("РЫНОЧНЫЕ СИГНАЛЫ", "Сначала самые сильные подтверждённые комбинации")
+        if (metrics.length() == 0) {
+            card("ОЖИДАНИЕ ДАННЫХ", bodyText("После сканирования здесь появятся карточки монет с графиком цены, оценками четырёх механизмов и объяснением решения."))
+        } else {
+            for (i in 0 until minOf(metrics.length(), 8)) {
+                val item = metrics.optJSONObject(i) ?: continue
+                hybridMetricCard(item)
+            }
+        }
+        card("РИСК-МЕНЕДЖМЕНТ", bodyText("Take Profit: 3% от цены входа • Stop Loss: 2% от цены входа • риск: не более 0,25% демобаланса на сделку. Размер позиции уменьшается автоматически, чтобы широкий стоп не увеличивал денежный риск. Максимум 3 позиции, дневной стоп 1%, до 10 входов в день, пауза 30 минут после убытка, остановка после 3 убытков подряд."), green)
+        card("ОГРАНИЧЕНИЯ", bodyText("Сканируются до 10 наиболее ликвидных контрактов дополнительными публичными REST-запросами. Вход — только при оценке от 65/100. При неполных данных или широком спреде бот пропускает сделку. График — мини-график последних 5-минутных свечей, обновляется при сканировании. Фильтр выявляет наблюдаемые противоречия, но не доказывает манипуляции."))
         card("ТЕКУЩИЕ ДЕМО-ПОЗИЦИИ", position)
-        content.addView(action("↻  Запустить гибридный анализ") { refresh(true) })
+        content.addView(action("↻  ОБНОВИТЬ РЫНОК И ГРАФИКИ") { refresh(true) })
     }
 
     private fun showScanner() {
@@ -672,27 +745,24 @@ class MainActivity : Activity() {
     private fun showRisk() {
         section("Риск-контроль", "Защита виртуального капитала")
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        val tpPercent = prefs.getFloat("tpPercent", 5f)
+        val tpPercent = prefs.getFloat("tpPercent", 3f)
         card("ТЕКУЩИЙ СЧЁТ", account)
         card("TAKE PROFIT", bodyText(
             "Цель прибыли по движению цены: ${"%.0f".format(Locale.US, tpPercent)}%. " +
-            "При достижении цены цели демо-позиция автоматически закрывается при следующем обновлении котировок. " +
-            "Настройка применяется к новым сделкам и сразу обновляет цель открытой демо-позиции."
+            "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
+            "Настройка применяется к открытым и новым демо-сделкам."
         ), green)
-        content.addView(action(if (tpPercent == 4f) "✓ TAKE PROFIT 4%" else "УСТАНОВИТЬ TAKE PROFIT 4%") {
-            setTakeProfitPercent(4f)
+        content.addView(action(if (tpPercent == 3f) "✓ TAKE PROFIT 3% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 3%") {
+            setTakeProfitPercent(3f)
         })
-        content.addView(action(if (tpPercent == 5f) "✓ TAKE PROFIT 5% • РЕКОМЕНДУЕМЫЙ" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
-            setTakeProfitPercent(5f)
-        })
-        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25% виртуального баланса\n• Максимальная экспозиция: 1x баланса\n• Стоп по убытку: по волатильности (ATR)\n• Дневной стоп: 1%\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Общая экспозиция всех позиций не выше 1x баланса\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
-        card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются. Take Profit контролируется при обновлении рыночных данных; фактическое исполнение по заданной цене не гарантируется."))
+        card("ВАЖНО", bodyText("Только деморежим. Реальные ордера на биржу не отправляются. Контроль TP/SL происходит при обновлении рыночных данных; при резком движении и задержке сети фактическая виртуальная цена выхода может отличаться от уровня стопа или цели."))
     }
 
     private fun setTakeProfitPercent(percent: Float) {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        prefs.edit().putFloat("tpPercent", percent).apply()
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -703,7 +773,7 @@ class MainActivity : Activity() {
                         else entry * (1.0 - percent / 100.0))
                 }
             }
-            prefs.edit().putString("positions", positions.toString()).apply()
+            prefs.edit().putFloat("tpPercent", percent).putString("positions", positions.toString()).apply()
         } catch (e: Exception) {
             Toast.makeText(this, "Не удалось обновить цели открытых позиций: ${e.message}", Toast.LENGTH_LONG).show()
             return
@@ -711,6 +781,29 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Take Profit установлен: ${"%.0f".format(Locale.US, percent)}%", Toast.LENGTH_SHORT).show()
         showRisk()
         renderContent()
+    }
+
+    private fun migrateRiskProfile() {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        if (prefs.getInt("riskProfileVersion", 0) >= 1) return
+        try {
+            val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
+            for (i in 0 until positions.length()) {
+                val pos = positions.optJSONObject(i) ?: continue
+                val entry = pos.optDouble("entry")
+                if (entry <= 0.0) continue
+                val isLong = pos.optString("side") == "LONG"
+                pos.put("sl", if (isLong) entry * 0.98 else entry * 1.02)
+                pos.put("tp", if (isLong) entry * 1.03 else entry * 0.97)
+            }
+            prefs.edit()
+                .putFloat("tpPercent", 3f)
+                .putInt("riskProfileVersion", 1)
+                .putString("positions", positions.toString())
+                .apply()
+        } catch (e: Exception) {
+            Log.e("BybitAITrader", "Не удалось обновить профиль риска", e)
+        }
     }
 
     private fun credentialStore() = EncryptedSharedPreferences.create(
