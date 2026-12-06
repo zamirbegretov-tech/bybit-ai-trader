@@ -14,8 +14,55 @@ import kotlin.math.min
 
 data class Signal(val symbol:String,val price:Double,val rsi:Double,val atr:Double,val side:String,val score:Int,val closes:List<Double>)
 object MarketEngine {
- private fun get(u:String):String { val c=URL(u).openConnection() as HttpURLConnection;c.connectTimeout=10000;c.readTimeout=15000;c.setRequestProperty("User-Agent","BybitDemo/0.2");try{return c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()} }
- private fun api(u:String)=JSONObject(get("https://api.bybit.com$u")).also{if(it.optInt("retCode",-1)!=0)error(it.optString("retMsg"))}
+ private fun get(u:String):String {
+  var lastError:Exception?=null
+  for(attempt in 0..2){
+   var c:HttpURLConnection?=null
+   try{
+    c=URL(u).openConnection() as HttpURLConnection
+    c.connectTimeout=12000
+    c.readTimeout=20000
+    c.requestMethod="GET"
+    c.instanceFollowRedirects=true
+    c.setRequestProperty("User-Agent","BybitAITrader/0.9.2")
+    c.setRequestProperty("Accept","application/json")
+    val code=c.responseCode
+    val stream=if(code in 200..299)c.inputStream else c.errorStream
+    val body=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+    if(code !in 200..299){
+     val failure=java.io.IOException("HTTP $code: ${body.take(180)}")
+     if((code==408||code==429||code>=500)&&attempt<2){
+      lastError=failure
+      Thread.sleep(800L*(attempt+1))
+      continue
+     }
+     throw failure
+    }
+    return body
+   }catch(ex:Exception){
+    val retryable=ex is java.io.IOException && !ex.message.orEmpty().startsWith("HTTP 4")
+    if(retryable&&attempt<2){
+     lastError=ex
+     Thread.sleep(800L*(attempt+1))
+     continue
+    }
+    throw IllegalStateException("Запрос Bybit ${u.substringBefore("?")}: ${ex.javaClass.simpleName}: ${ex.message?: "без подробностей"}",ex)
+   }finally{c?.disconnect()}
+  }
+  throw IllegalStateException("Bybit не ответил после 3 попыток: ${lastError?.message?: "неизвестная ошибка"}",lastError)
+ }
+ private fun api(u:String):JSONObject{
+  var lastMessage="неизвестная ошибка"
+  for(attempt in 0..2){
+   val response=JSONObject(get("https://api.bybit.com$u"))
+   val code=response.optInt("retCode",-1)
+   if(code==0)return response
+   lastMessage="Bybit API retCode=$code: ${response.optString("retMsg","без описания")}"
+   if(code==10006&&attempt<2){Thread.sleep(1000L*(attempt+1));continue}
+   throw IllegalStateException(lastMessage)
+  }
+  throw IllegalStateException(lastMessage)
+ }
  private fun ema(v:List<Double>,p:Int):Double {val k=2.0/(p+1);var x=v.take(p).average();v.drop(p).forEach{x=it*k+x*(1-k)};return x}
  private fun analyze(sym:String):Signal {val a=api("/v5/market/kline?category=linear&symbol=$sym&interval=15&limit=200").getJSONObject("result").getJSONArray("list");val c=mutableListOf<Double>();val h=mutableListOf<Double>();val l=mutableListOf<Double>();for(i in a.length()-1 downTo 0){val x=a.getJSONArray(i);c.add(x.getString(4).toDouble());h.add(x.getString(2).toDouble());l.add(x.getString(3).toDouble())};if(c.size<40)error("candles");var g=0.0;var loss=0.0;for(i in c.size-14 until c.size){val d=c[i]-c[i-1];if(d>0)g+=d else loss-=d};val r=if(loss==0.0)100.0 else 100-100/(1+(g/14)/(loss/14));val f=ema(c,9);val s=ema(c,21);val atr=(1 until h.size).map{max(h[it]-l[it],max(abs(h[it]-c[it-1]),abs(l[it]-c[it-1])))}.takeLast(14).average();val side=when{f>s&&r in 48.0..68.0->"LONG";f<s&&r in 32.0..52.0->"SHORT";else->"WAIT"};val score=(50+min(30.0,abs(f-s)/c.last()*1500)+abs(r-50)*.35).toInt().coerceIn(0,99);return Signal(sym,c.last(),r,atr,side,score,c)}
  private fun headlines():Pair<List<String>,Int>{val out=mutableListOf<String>();var score=0;for(feed in listOf("https://www.coindesk.com/arc/outboundfeeds/rss/","https://cointelegraph.com/rss"))try{val p=XmlPullParserFactory.newInstance().newPullParser();p.setInput(get(feed).reader());var e=p.eventType;var item=false;var title="";while(e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT&&out.size<20){if(e==org.xmlpull.v1.XmlPullParser.START_TAG){if(p.name=="item"||p.name=="entry"){item=true;title=""}else if(p.name=="title"&&item)title=p.nextText().trim()}else if(e==org.xmlpull.v1.XmlPullParser.END_TAG&&(p.name=="item"||p.name=="entry")){if(title.isNotBlank()){out.add(title);val t=title.lowercase(Locale.ROOT);score+=listOf("surge","rally","approval","adoption","inflow","bullish").count{t.contains(it)};score-=listOf("crash","hack","lawsuit","ban","outflow","bearish","liquidation").count{t.contains(it)}};item=false};e=p.next()}}catch(_:Exception){};return out.distinct().take(10) to score.coerceIn(-5,5)}
