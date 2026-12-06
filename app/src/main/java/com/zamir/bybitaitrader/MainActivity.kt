@@ -649,10 +649,47 @@ class MainActivity : Activity() {
 
     private fun showRisk() {
         section("Риск-контроль", "Защита виртуального капитала")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val tpPercent = prefs.getFloat("tpPercent", 5f)
         card("ТЕКУЩИЙ СЧЁТ", account)
-        card("ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25%\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1%\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("TAKE PROFIT", bodyText(
+            "Цель прибыли по движению цены: ${"%.0f".format(Locale.US, tpPercent)}%. " +
+            "При достижении цены цели демо-позиция автоматически закрывается при следующем обновлении котировок. " +
+            "Настройка применяется к новым сделкам и сразу обновляет цель открытой демо-позиции."
+        ), green)
+        content.addView(action(if (tpPercent == 4f) "✓ TAKE PROFIT 4%" else "УСТАНОВИТЬ TAKE PROFIT 4%") {
+            setTakeProfitPercent(4f)
+        })
+        content.addView(action(if (tpPercent == 5f) "✓ TAKE PROFIT 5% • РЕКОМЕНДУЕМЫЙ" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
+            setTakeProfitPercent(5f)
+        })
+        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: 0,25% виртуального баланса\n• Максимальная экспозиция: 1x баланса\n• Стоп по убытку: по волатильности (ATR)\n• Дневной стоп: 1%\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("АКТИВНАЯ ПОЗИЦИЯ", position)
-        card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются."))
+        card("ВАЖНО", bodyText("Режим только демонстрационный. Реальные ордера на биржу не отправляются. Take Profit контролируется при обновлении рыночных данных; фактическое исполнение по заданной цене не гарантируется."))
+    }
+
+    private fun setTakeProfitPercent(percent: Float) {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        prefs.edit().putFloat("tpPercent", percent).apply()
+        val raw = prefs.getString("pos", "") ?: ""
+        if (raw.isNotBlank()) {
+            try {
+                val pos = org.json.JSONObject(raw)
+                val entry = pos.optDouble("entry")
+                if (entry > 0.0) {
+                    val target = if (pos.optString("side") == "LONG") entry * (1.0 + percent / 100.0)
+                        else entry * (1.0 - percent / 100.0)
+                    pos.put("tp", target)
+                    prefs.edit().putString("pos", pos.toString()).apply()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Не удалось обновить цель открытой позиции: ${e.message}", Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+        Toast.makeText(this, "Take Profit установлен: ${"%.0f".format(Locale.US, percent)}%", Toast.LENGTH_SHORT).show()
+        showRisk()
+        renderContent()
     }
 
     private fun credentialStore() = EncryptedSharedPreferences.create(
