@@ -383,7 +383,8 @@ object BybitPublicStream {
                 .put("poc", snapshot.pointOfControl ?: JSONObject.NULL)
                 .put("profileBucketSize", snapshot.profileBucketSize)
                 .put("latestTradeAt", snapshot.latestTradeAtMs ?: 0L)
-                .put("ageMs", snapshot.ageMs ?: -1L).put("fresh", snapshot.isFresh))
+                .put("ageMs", snapshot.ageMs ?: -1L).put("fresh", snapshot.isFresh)
+                .put("complete", snapshot.isComplete))
         }
         val klineJson = JSONObject()
         candleStores.forEach { (key, store) ->
