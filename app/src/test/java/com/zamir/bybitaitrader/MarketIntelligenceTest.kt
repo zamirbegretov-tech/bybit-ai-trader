@@ -33,7 +33,7 @@ class MarketIntelligenceTest {
 
     @Test fun marksOldDataStaleAndHandlesEmptyWindows() {
         val engine = MarketIntelligence()
-        val now = 1_000_000L
+        val now = 2_000_000L
         engine.add(MarketTrade("old", now - 20 * 60_000, 10.0, 1.0, true), now)
         val s = engine.snapshot(now, 0.1)!!
         assertFalse(s.isFresh)
