@@ -155,8 +155,9 @@ object BybitPublicStream {
             val trade = trades.optJSONObject(i) ?: continue
             val volume = trade.optString("v").toDoubleOrNull() ?: continue
             val tradePrice = trade.optString("p").toDoubleOrNull() ?: continue
-            if (volume <= 0.0 || tradePrice <= 0.0) continue
-            net += if (trade.optString("S") == "Buy") volume else -volume
+            val side = trade.optString("S")
+            if (volume <= 0.0 || tradePrice <= 0.0 || (side != "Buy" && side != "Sell")) continue
+            net += if (side == "Buy") volume else -volume
             price = tradePrice
             tradeTime = trade.optLong("T", timestamp)
         }
@@ -184,10 +185,11 @@ object BybitPublicStream {
             for (i in 0 until events.length()) {
                 val event = events.optJSONObject(i) ?: continue
                 val side = event.optString("S")
+                val positionSide = BybitStreamConfig.liquidatedPositionSide(side) ?: continue
                 val quantity = event.optString("v").toDoubleOrNull() ?: continue
                 val price = event.optString("p").toDoubleOrNull() ?: continue
                 if (quantity <= 0.0 || price <= 0.0 || (side != "Buy" && side != "Sell")) continue
-                buffer.add(JSONObject().put("side", side).put("positionSide", if (side == "Buy") "LONG" else "SHORT").put("quantity", quantity).put("price", price)
+                buffer.add(JSONObject().put("side", side).put("positionSide", positionSide).put("quantity", quantity).put("price", price)
                     .put("value", quantity * price).put("time", event.optLong("T", timestamp)))
             }
             while (buffer.size > 20) buffer.removeAt(0)
