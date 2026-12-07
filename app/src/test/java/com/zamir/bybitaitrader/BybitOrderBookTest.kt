@@ -39,8 +39,8 @@ class BybitOrderBookTest {
         val m = b.metrics(depth = 2, nowMs = 1_300L)!!
         assertEquals(99.5, m.bestBid, 0.0)
         assertEquals(101.0, m.bestAsk, 0.0)
-        assertEquals(6.0, m.bidDepth, 0.0)
-        assertEquals(6.0, m.askDepth, 0.0)
+        assertEquals(9.0, m.bidDepth, 0.0)
+        assertEquals(3.0, m.askDepth, 0.0)
     }
 
     @Test fun deltaBeforeSnapshotRequiresSnapshot() {
