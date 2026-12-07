@@ -490,7 +490,7 @@ class MainActivity : Activity() {
                     val event = events.optJSONObject(i) ?: continue
                     val age = now - event.optLong("time", 0L)
                     if (age !in 0..3_600_000L) continue
-                    rows.add(symbol + " • сторона ордера " + event.optString("side") +
+                    rows.add(symbol + " • ликвидирована позиция " + event.optString("positionSide", "—") + " (сторона " + event.optString("side") + ")" +
                         " • объём " + event.optDouble("quantity") + " • цена банкротства " + event.optDouble("price") +
                         " • номинал по этой цене ≈ " + String.format(Locale.US, "$%.0f", event.optDouble("value")))
                 }
