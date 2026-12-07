@@ -41,6 +41,7 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
     private val trades = ArrayDeque<MarketTrade>()
     private val seenIds = LinkedHashSet<String>()
     private var oldestEvictedAtMs: Long? = null
+    private var firstTradeAtMs: Long? = null
 
     init { require(capacity in 100..100_000) }
 
@@ -53,6 +54,7 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
             seenIds.remove(trades.removeFirst().id)
         }
         if (!seenIds.add(trade.id)) return false
+        if (firstTradeAtMs == null) firstTradeAtMs = trade.timestampMs
         trades.addLast(trade)
         while (trades.size > capacity) {
             val removed = trades.removeFirst()
@@ -109,7 +111,8 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
             latestTradeAtMs = latest,
             ageMs = age,
             isFresh = age <= freshnessMs,
-            isComplete = oldestEvictedAtMs == null || oldestEvictedAtMs!! <= nowMs - 15 * 60_000L
+            isComplete = (firstTradeAtMs ?: nowMs) <= nowMs - 15 * 60_000L &&
+                (oldestEvictedAtMs == null || oldestEvictedAtMs!! <= nowMs - 15 * 60_000L)
         )
     }
 
@@ -118,6 +121,7 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
         trades.clear()
         seenIds.clear()
         oldestEvictedAtMs = null
+        firstTradeAtMs = null
     }
 
     @Synchronized
