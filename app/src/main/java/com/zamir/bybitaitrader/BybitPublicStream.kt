@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 /** Public-only Bybit V5 linear stream. No authentication or private topics. */
@@ -23,6 +24,7 @@ object BybitPublicStream {
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val recoveryGeneration = AtomicLong(0L)
     private val bookLocks = ConcurrentHashMap<String, Any>()
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val books = ConcurrentHashMap<String, BybitOrderBook>()
@@ -93,6 +95,7 @@ object BybitPublicStream {
     fun activeSymbols(): List<String> = activeSymbols
 
     fun stop() {
+        recoveryGeneration.incrementAndGet()
         running.set(false)
         connected = false
         heartbeat?.cancel(false); heartbeat = null
@@ -198,6 +201,7 @@ object BybitPublicStream {
     /** Fetch a fresh REST snapshot when a stream delta arrives before a snapshot or the book is invalidated. */
     private fun requestBookRecovery(symbol: String) {
         if (!running.get() || !activeSymbols.contains(symbol) || !recoveryInFlight.add(symbol)) return
+        val generation = recoveryGeneration.get()
         recoveryExecutor.execute {
             try {
                 val snapshot = BybitRestOrderBookRecovery.fetch(symbol)
@@ -205,6 +209,7 @@ object BybitPublicStream {
                 val lock = bookLocks.getOrPut(symbol) { Any() }
                 synchronized(lock) {
                     if (!running.get() || !activeSymbols.contains(symbol)) return@synchronized
+                    if (generation != recoveryGeneration.get()) { scheduleBookRecoveryRetry(symbol); return@synchronized }
                     val book = books.getOrPut(symbol) { BybitOrderBook(50) }
                     val result = book.applySnapshot(snapshot.bids, snapshot.asks, snapshot.updateId, snapshot.sequence, snapshot.receivedAtMs)
                     if (result == BookUpdateResult.INVALID) { book.clear(); scheduleBookRecoveryRetry(symbol) }
@@ -219,6 +224,7 @@ object BybitPublicStream {
     }
 
     private fun invalidateBooks() {
+        recoveryGeneration.incrementAndGet()
         books.forEach { (symbol, book) -> synchronized(bookLocks.getOrPut(symbol) { Any() }) { book.clear() } }
         appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
             ?.putString("liveOrderBookMetrics", "{}")?.apply()
