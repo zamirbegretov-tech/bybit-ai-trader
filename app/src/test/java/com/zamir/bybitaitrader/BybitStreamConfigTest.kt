@@ -7,10 +7,11 @@ import org.junit.Test
 class BybitStreamConfigTest {
     @Test fun topicsContainTickerTradesAndOrderBookForEachSymbol() {
         val topics = BybitStreamConfig.topics(listOf("BTCUSDT", "ETHUSDT"))
-        assertEquals(6, topics.size)
+        assertEquals(8, topics.size)
         assertTrue(topics.contains("tickers.BTCUSDT"))
         assertTrue(topics.contains("publicTrade.ETHUSDT"))
         assertTrue(topics.contains("orderbook.50.BTCUSDT"))
+        assertTrue(topics.contains("allLiquidation.ETHUSDT"))
     }
     @Test fun reconnectBackoffIsExponentialAndBounded() {
         assertEquals(1_000L, BybitStreamConfig.reconnectDelayMs(0))
@@ -21,6 +22,6 @@ class BybitStreamConfigTest {
     @Test fun subscriptionUniverseIsBoundedAndUnique() {
         assertEquals(10, BybitStreamConfig.SYMBOLS.distinct().size)
         assertTrue(BybitStreamConfig.SYMBOLS.all { it.endsWith("USDT") })
-        assertEquals(30, BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).size)
+        assertEquals(40, BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).size)
     }
 }
