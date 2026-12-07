@@ -50,6 +50,16 @@ class MarketIntelligenceTest {
         assertEquals(100.5, engine.snapshot(now, 1.0)!!.pointOfControl!!, 1e-9)
     }
 
+    @Test fun marksRollingMetricsIncompleteAfterCapacityEviction() {
+        val engine = MarketIntelligence(capacity = 100)
+        val now = 2_000_000L
+        repeat(101) { index ->
+            assertTrue(engine.add(MarketTrade("id-$index", now - 1_000 + index, 100.0, 1.0, true), now))
+        }
+        assertFalse(engine.snapshot(now, 0.1)!!.isComplete)
+        assertTrue(engine.snapshot(now + 16 * 60_000L, 0.1)!!.isComplete)
+    }
+
     @Test fun candleStoreReplacesLiveCandleAndFreezesConfirmedOne() {
         val store = MarketCandleStore(60_000L)
         val now = 1_000_000L
