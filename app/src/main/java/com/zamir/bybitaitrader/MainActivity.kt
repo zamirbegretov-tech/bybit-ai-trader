@@ -483,6 +483,18 @@ class MainActivity : Activity() {
         val keys = data.keys()
         while (keys.hasNext()) {
             val symbol = keys.next()
+            if (key == "liveLiquidations") {
+                val events = data.optJSONArray(symbol) ?: continue
+                for (i in events.length() - 1 downTo 0) {
+                    val event = events.optJSONObject(i) ?: continue
+                    val age = now - event.optLong("time", 0L)
+                    if (age !in 0..3_600_000L) continue
+                    rows.add(symbol + " • сторона ордера " + event.optString("side") +
+                        " • объём " + event.optDouble("quantity") + " • цена " + event.optDouble("price") +
+                        " • сумма ≈ " + String.format(Locale.US, "$%.0f", event.optDouble("value")))
+                }
+                continue
+            }
             val item = data.optJSONObject(symbol) ?: continue
             when (key) {
                 "liveMarketTickers" -> {
@@ -512,7 +524,7 @@ class MainActivity : Activity() {
 
     private fun showLiquidations() {
         section("Ликвидации", "Публичная аналитика ликвидаций Bybit")
-        card("СТАТУС МОДУЛЯ", bodyText("Экран подготовлен. Подключение и проверка публичного источника ликвидаций — следующий этап. Сейчас live-значения не заявляются."))
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveLiquidations")))
         card("ПЛАН АНАЛИТИКИ", bodyText("• Поток ликвидаций LONG и SHORT с отметками времени\n• Суммарный объём за выбранный интервал\n• Крупные события и всплески потока\n• Разделение фактических событий и расчётных уровней"))
         card("ВАЖНО", bodyText("Публичный поток отражает доступные события, а не гарантированную полную картину всех биржевых ликвидаций. Расчётные зоны не будут выдаваться за подтверждённые уровни."))
     }
