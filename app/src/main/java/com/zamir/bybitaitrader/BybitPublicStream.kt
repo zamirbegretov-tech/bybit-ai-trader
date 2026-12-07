@@ -59,7 +59,7 @@ object BybitPublicStream {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
                 reconnectAttempt = 0
-                setStatus("WebSocket подключён • подписка на \${BybitStreamConfig.SYMBOLS.size} контрактов")
+                setStatus("WebSocket подключён • подписка на ${BybitStreamConfig.SYMBOLS.size} контрактов")
                 val args = JSONArray()
                 BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).forEach { args.put(it) }
                 webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())
@@ -82,7 +82,7 @@ object BybitPublicStream {
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 heartbeat?.cancel(false)
                 Log.w(TAG, "WebSocket failure", error)
-                if (running.get()) scheduleReconnect("Ошибка соединения: \${error.message ?: "network"}")
+                if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
             }
         })
     }
