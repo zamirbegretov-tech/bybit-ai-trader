@@ -43,11 +43,11 @@ internal object BybitRestOrderBookRecovery {
         if (receivedAtMs <= 0L) return null
         return try {
             val root = JSONObject(json)
-            if (root.optInt("retCode", -1) != 0) return null
+            if (root.opt("retCode")?.toString()?.toIntOrNull() != 0) return null
             val result = root.optJSONObject("result") ?: return null
             if (result.optString("s") != expectedSymbol) return null
-            val updateId = result.optLong("u", -1L)
-            val sequence = result.optLong("seq", -1L)
+            val updateId = result.opt("u")?.toString()?.toLongOrNull() ?: -1L
+            val sequence = result.opt("seq")?.toString()?.toLongOrNull() ?: -1L
             if (updateId < 0L || sequence < 0L) return null
             val bids = parseLevels(result.optJSONArray("b")) ?: return null
             val asks = parseLevels(result.optJSONArray("a")) ?: return null
@@ -64,8 +64,8 @@ internal object BybitRestOrderBookRecovery {
         for (i in 0 until array.length()) {
             val row = array.optJSONArray(i) ?: return null
             if (row.length() < 2) return null
-            val price = row.optString(0).toDoubleOrNull() ?: return null
-            val size = row.optString(1).toDoubleOrNull() ?: return null
+            val price = row.opt(0)?.toString()?.toDoubleOrNull() ?: return null
+            val size = row.opt(1)?.toString()?.toDoubleOrNull() ?: return null
             if (!price.isFinite() || price <= 0.0 || !size.isFinite() || size < 0.0) return null
             levels.add(BookLevel(price, size))
         }
