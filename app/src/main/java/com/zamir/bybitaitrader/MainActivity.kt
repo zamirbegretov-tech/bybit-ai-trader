@@ -769,8 +769,7 @@ class MainActivity : Activity() {
                 val pos = positions.optJSONObject(i) ?: continue
                 val entry = pos.optDouble("entry")
                 if (entry > 0.0) {
-                    pos.put("tp", if (pos.optString("side") == "LONG") entry * (1.0 + percent / 100.0)
-                        else entry * (1.0 - percent / 100.0))
+                    pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, pos.optString("side"), percent.toDouble()))
                 }
             }
             prefs.edit().putFloat("tpPercent", percent).putString("positions", positions.toString()).apply()
@@ -793,8 +792,8 @@ class MainActivity : Activity() {
                 val entry = pos.optDouble("entry")
                 if (entry <= 0.0) continue
                 val isLong = pos.optString("side") == "LONG"
-                pos.put("sl", if (isLong) entry * 0.98 else entry * 1.02)
-                pos.put("tp", if (isLong) entry * 1.03 else entry * 0.97)
+                pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
+                pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
             }
             prefs.edit()
                 .putFloat("tpPercent", 3f)
