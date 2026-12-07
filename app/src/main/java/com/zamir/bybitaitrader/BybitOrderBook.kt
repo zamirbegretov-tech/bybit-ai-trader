@@ -1,8 +1,6 @@
 package com.zamir.bybitaitrader
 
 import java.util.TreeMap
-import kotlin.math.max
-import kotlin.math.min
 
 data class BookLevel(val price: Double, val size: Double)
 
@@ -97,7 +95,7 @@ class BybitOrderBook(private val maxDepth: Int = 50) {
     }
 
     @Synchronized
-    fun metrics(depth: Int = 10, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? {
+    fun metrics(depth: Int = minOf(10, maxDepth), nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? {
         if (!initialized || depth !in 1..maxDepth || !isFresh(nowMs, 5_000L)) return null
         val bid = bids.firstEntry() ?: return null
         val ask = asks.firstEntry() ?: return null
