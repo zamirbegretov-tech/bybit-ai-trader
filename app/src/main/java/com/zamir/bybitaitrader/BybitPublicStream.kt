@@ -187,7 +187,7 @@ object BybitPublicStream {
                 val quantity = event.optString("v").toDoubleOrNull() ?: continue
                 val price = event.optString("p").toDoubleOrNull() ?: continue
                 if (quantity <= 0.0 || price <= 0.0 || (side != "Buy" && side != "Sell")) continue
-                buffer.add(JSONObject().put("side", side).put("quantity", quantity).put("price", price)
+                buffer.add(JSONObject().put("side", side).put("positionSide", if (side == "Buy") "LONG" else "SHORT").put("quantity", quantity).put("price", price)
                     .put("value", quantity * price).put("time", event.optLong("T", timestamp)))
             }
             while (buffer.size > 20) buffer.removeAt(0)
