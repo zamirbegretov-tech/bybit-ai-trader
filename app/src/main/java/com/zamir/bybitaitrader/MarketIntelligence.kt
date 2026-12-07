@@ -28,7 +28,8 @@ data class MarketIntelligenceSnapshot(
     val profileBucketSize: Double,
     val latestTradeAtMs: Long?,
     val ageMs: Long?,
-    val isFresh: Boolean
+    val isFresh: Boolean,
+    val isComplete: Boolean
 )
 
 /**
@@ -39,6 +40,7 @@ data class MarketIntelligenceSnapshot(
 class MarketIntelligence(private val capacity: Int = 5_000) {
     private val trades = ArrayDeque<MarketTrade>()
     private val seenIds = LinkedHashSet<String>()
+    private var oldestEvictedAtMs: Long? = null
 
     init { require(capacity in 100..100_000) }
 
@@ -47,10 +49,14 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
         if (trade.id.isBlank() || trade.timestampMs <= 0L || trade.timestampMs > nowMs + 2_000L ||
             !trade.price.isFinite() || trade.price <= 0.0 ||
             !trade.quantity.isFinite() || trade.quantity <= 0.0) return false
+        while (trades.isNotEmpty() && trades.peekFirst().timestampMs <= nowMs - 15 * 60_000L) {
+            seenIds.remove(trades.removeFirst().id)
+        }
         if (!seenIds.add(trade.id)) return false
         trades.addLast(trade)
         while (trades.size > capacity) {
             val removed = trades.removeFirst()
+            oldestEvictedAtMs = removed.timestampMs
             seenIds.remove(removed.id)
         }
         return true
@@ -102,7 +108,8 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
             profileBucketSize = profileBucketSize,
             latestTradeAtMs = latest,
             ageMs = age,
-            isFresh = age <= freshnessMs
+            isFresh = age <= freshnessMs,
+            isComplete = oldestEvictedAtMs == null || oldestEvictedAtMs!! <= nowMs - 15 * 60_000L
         )
     }
 
@@ -110,6 +117,7 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
     fun clear() {
         trades.clear()
         seenIds.clear()
+        oldestEvictedAtMs = null
     }
 
     @Synchronized
