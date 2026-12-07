@@ -137,12 +137,9 @@ object HybridScalpingEngine {
         if (funding > 0.0010 && (impulseLong || pullbackLong)) trapPenalty += 8
         if (funding < -0.0010 && (impulseShort || pullbackShort)) trapPenalty += 8
 
-        val longRaw = (if (bull) 15 else 0) + (if (impulseLong) 20 else 0) +
-            (if (pullbackLong) 20 else 0) + (if (longFlow) 25 else 0) + 20
-        val shortRaw = (if (bear) 15 else 0) + (if (impulseShort) 20 else 0) +
-            (if (pullbackShort) 20 else 0) + (if (shortFlow) 25 else 0) + 20
-        val longScore = (longRaw - trapPenalty).coerceIn(0, 100)
-        val shortScore = (shortRaw - trapPenalty).coerceIn(0, 100)
+        // Independent directional scores: no synthetic +20 baseline.
+        val longScore = HybridScore.calculate(bull, impulseLong, pullbackLong, longFlow, trapPenalty)
+        val shortScore = HybridScore.calculate(bear, impulseShort, pullbackShort, shortFlow, trapPenalty)
         val side = when {
             spreadPct > 0.12 -> "WAIT"
             longScore >= 65 && longScore >= shortScore + 5 -> "LONG"
