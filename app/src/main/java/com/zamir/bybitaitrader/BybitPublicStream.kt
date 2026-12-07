@@ -21,6 +21,9 @@ object BybitPublicStream {
     private const val TAG = "BybitPublicStream"
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
+    private val recoveryExecutor = Executors.newFixedThreadPool(3)
+    private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val bookLocks = ConcurrentHashMap<String, Any>()
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val books = ConcurrentHashMap<String, BybitOrderBook>()
     private val cvd = ConcurrentHashMap<String, Double>()
@@ -72,10 +75,12 @@ object BybitPublicStream {
                     current.close(1011, "subscription update failed")
                 } else {
                     setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
+                    added.forEach { requestBookRecovery(it) }
                 }
             }
         }
         removed.forEach { symbol ->
+            recoveryInFlight.remove(symbol)
             books.remove(symbol)
             cvd.remove(symbol)
             lastTradeAt.remove(symbol)
@@ -114,6 +119,7 @@ object BybitPublicStream {
                     webSocket.close(1011, "initial subscription send failed")
                     return
                 }
+                activeSymbols.forEach { requestBookRecovery(it) }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
                     if (running.get()) webSocket.send(JSONObject().put("op", "ping").toString())
@@ -128,12 +134,14 @@ object BybitPublicStream {
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
                 heartbeat?.cancel(false)
+                invalidateBooks()
                 if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
             }
 
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 connected = false
                 heartbeat?.cancel(false)
+                invalidateBooks()
                 Log.w(TAG, "WebSocket failure", error)
                 if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
             }
@@ -175,16 +183,46 @@ object BybitPublicStream {
         if (updateId < 0L || sequence < 0L) return
         val bids = parseLevels(data.optJSONArray("b"))
         val asks = parseLevels(data.optJSONArray("a"))
-        val book = books.getOrPut(symbol) { BybitOrderBook(50) }
-        val result = if (root.optString("type") == "snapshot") book.applySnapshot(bids, asks, updateId, sequence, timestamp)
-                    else book.applyDelta(bids, asks, updateId, sequence, timestamp)
-        if (result == BookUpdateResult.INVALID || result == BookUpdateResult.NEEDS_SNAPSHOT) {
-            book.clear()
-            socket?.send(JSONObject().put("op", "unsubscribe").put("args", JSONArray().put(topic)).toString())
-            socket?.send(JSONObject().put("op", "subscribe").put("args", JSONArray().put(topic)).toString())
+        val lock = bookLocks.getOrPut(symbol) { Any() }
+        synchronized(lock) {
+            val book = books.getOrPut(symbol) { BybitOrderBook(50) }
+            val result = if (root.optString("type") == "snapshot") book.applySnapshot(bids, asks, updateId, sequence, timestamp)
+                        else book.applyDelta(bids, asks, updateId, sequence, timestamp)
+            if (result == BookUpdateResult.INVALID || result == BookUpdateResult.NEEDS_SNAPSHOT) {
+                book.clear()
+                requestBookRecovery(symbol)
+            }
         }
     }
 
+    /** Fetch a fresh REST snapshot when a stream delta arrives before a snapshot or the book is invalidated. */
+    private fun requestBookRecovery(symbol: String) {
+        if (!running.get() || !activeSymbols.contains(symbol) || !recoveryInFlight.add(symbol)) return
+        recoveryExecutor.execute {
+            try {
+                val snapshot = BybitRestOrderBookRecovery.fetch(symbol)
+                if (snapshot == null) { scheduleBookRecoveryRetry(symbol); return@execute }
+                val lock = bookLocks.getOrPut(symbol) { Any() }
+                synchronized(lock) {
+                    if (!running.get() || !activeSymbols.contains(symbol)) return@synchronized
+                    val book = books.getOrPut(symbol) { BybitOrderBook(50) }
+                    val result = book.applySnapshot(snapshot.bids, snapshot.asks, snapshot.updateId, snapshot.sequence, snapshot.receivedAtMs)
+                    if (result == BookUpdateResult.INVALID) { book.clear(); scheduleBookRecoveryRetry(symbol) }
+                }
+            } finally { recoveryInFlight.remove(symbol) }
+        }
+    }
+
+    private fun scheduleBookRecoveryRetry(symbol: String) {
+        if (!running.get() || !activeSymbols.contains(symbol)) return
+        scheduler.schedule({ requestBookRecovery(symbol) }, 2L, TimeUnit.SECONDS)
+    }
+
+    private fun invalidateBooks() {
+        books.forEach { (symbol, book) -> synchronized(bookLocks.getOrPut(symbol) { Any() }) { book.clear() } }
+        appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
+            ?.putString("liveOrderBookMetrics", "{}")?.apply()
+    }
     private fun parseLevels(array: JSONArray?): List<BookLevel> {
         if (array == null) return emptyList()
         val levels = ArrayList<BookLevel>(array.length())
