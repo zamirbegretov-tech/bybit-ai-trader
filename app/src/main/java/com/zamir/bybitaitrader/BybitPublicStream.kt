@@ -87,7 +87,7 @@ object BybitPublicStream {
             recoveryInFlight.remove(symbol)
             books.remove(symbol)
             intelligence.remove(symbol)
-            candleStores.keys.filter { it.startsWith(\"$symbol:\") }.forEach { candleStores.remove(it) }
+            candleStores.keys.filter { it.startsWith("$symbol:") }.forEach { candleStores.remove(it) }
             cvd.remove(symbol)
             lastTradeAt.remove(symbol)
             lastPrice.remove(symbol)
@@ -109,6 +109,11 @@ object BybitPublicStream {
         books.values.forEach { it.clear() }
         intelligence.values.forEach { it.clear() }
         candleStores.values.forEach { it.clear() }
+        cvd.clear()
+        lastTradeAt.clear()
+        appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
+            ?.putString("liveMarketIntelligence", "{}")?.putString("liveKlineMetrics", "{}")
+            ?.putString("liveTradeFlow", "{}")?.apply()
         setStatus("Поток остановлен")
     }
 
@@ -235,8 +240,11 @@ object BybitPublicStream {
         // A disconnect breaks rolling windows; rebuild them from fresh post-reconnect trades.
         intelligence.values.forEach { it.clear() }
         candleStores.values.forEach { it.clear() }
+        cvd.clear()
+        lastTradeAt.clear()
         appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
-            ?.putString("liveOrderBookMetrics", "{}")?.apply()
+            ?.putString("liveOrderBookMetrics", "{}")?.putString("liveMarketIntelligence", "{}")
+            ?.putString("liveKlineMetrics", "{}")?.putString("liveTradeFlow", "{}")?.apply()
     }
     private fun parseLevels(array: JSONArray?): List<BookLevel> {
         if (array == null) return emptyList()
