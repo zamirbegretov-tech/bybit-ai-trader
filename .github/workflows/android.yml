@@ -1,6 +1,8 @@
 name: Android debug build
 on:
   push:
+    branches: [ "main", "institutional-ai-roadmap" ]
+  pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 jobs:
