@@ -8,7 +8,7 @@
 - Order-book snapshot/delta processing uses the existing bounded in-memory book and rejects invalid/stale state.
 - Trade-flow CVD is accumulated from connection start; it is not historical CVD.
 - Ticker data includes public open interest and funding fields when Bybit provides them.
-- Liquidation events preserve the exchange's Buy/Sell position-side field; the UI labels the event price as bankruptcy price and the derived notional as approximate.
+- Liquidation events preserve Bybit's position-side mapping (`Buy` means a LONG position was liquidated; `Sell` means SHORT). The UI labels the event price as bankruptcy price and derived notional as approximate.
 - Screens read persisted public data and show stale/no-data state instead of presenting old values as live.
 
 ## Explicit limitations
