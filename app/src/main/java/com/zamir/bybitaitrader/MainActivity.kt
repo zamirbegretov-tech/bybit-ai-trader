@@ -402,6 +402,10 @@ class MainActivity : Activity() {
             "Меню" -> showMenu()
             "Обзор" -> showOverview()
             "Рынок" -> showMarket()
+            "Тепловая карта" -> showHeatmap()
+            "Ликвидации" -> showLiquidations()
+            "Стакан" -> showOrderBook()
+            "Микроструктура" -> showMarketStructure()
             "AI-трейдер" -> showAi()
             "Гибридный скальпинг" -> showHybrid()
             "Сканер" -> showScanner()
@@ -450,6 +454,10 @@ class MainActivity : Activity() {
         content.addView(welcome, lp)
         menuItem("⌂", "Обзор", "Баланс, состояние системы и сводка", "Обзор", green)
         menuItem("⌁", "Рынок", "Котировки и торговые сигналы Bybit", "Рынок", blue)
+        menuItem("▦", "Тепловая карта", "Сила и динамика ликвидных USDT-альткоинов", "Тепловая карта", green)
+        menuItem("⇵", "Ликвидации", "Потоки ликвидаций LONG и SHORT", "Ликвидации", red)
+        menuItem("≋", "Стакан", "Глубина рынка, спред и дисбаланс заявок", "Стакан", blue)
+        menuItem("◈", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
         menuItem("✦", "AI-трейдер", "Автоматические виртуальные сделки и стратегии", "AI-трейдер", green)
         menuItem("⚡", "Гибридный скальпинг", "Импульс, откат, стакан и фильтр ловушек • демо", "Гибридный скальпинг", green)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
@@ -463,6 +471,88 @@ class MainActivity : Activity() {
         val lastCrash = getSharedPreferences("paper", 0).getString("lastCrash", "") ?: ""
         if (lastCrash.isNotBlank()) card("ПОСЛЕДНЯЯ ДИАГНОСТИКА СБОЯ", bodyText(lastCrash.take(2600)))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
+    }
+
+    private fun liveStreamText(key: String): String {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val updated = prefs.getLong("liveMarketUpdatedAt", 0L)
+        if (updated <= 0L || now < updated || now - updated > 15_000L) return "НЕТ СВЕЖИХ ДАННЫХ • соединение не подтверждено или поток устарел."
+        val data = try { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val tickerData = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val rows = mutableListOf<String>()
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val symbol = keys.next()
+            if (key == "liveLiquidations") {
+                val events = data.optJSONArray(symbol) ?: continue
+                for (i in events.length() - 1 downTo 0) {
+                    val event = events.optJSONObject(i) ?: continue
+                    val age = now - event.optLong("time", 0L)
+                    if (age !in 0..3_600_000L) continue
+                    rows.add(symbol + " • ликвидирована позиция " + event.optString("positionSide", "—") + " (сторона " + event.optString("side") + ")" +
+                        " • объём " + event.optDouble("quantity") + " • цена банкротства " + event.optDouble("price") +
+                        " • номинал по этой цене ≈ " + String.format(Locale.US, "$%.0f", event.optDouble("value")))
+                }
+                continue
+            }
+            val item = data.optJSONObject(symbol) ?: continue
+            when (key) {
+                "liveMarketTickers" -> {
+                    val tickerAge = now - item.optLong("_receivedAt", 0L)
+                    if (tickerAge !in 0..15_000L) continue
+                    val change = (item.optString("price24hPcnt").toDoubleOrNull() ?: 0.0) * 100.0
+                    rows.add(symbol + " • " + item.optString("lastPrice") + " • 24ч " + String.format(Locale.US, "%.2f%%", change))
+                }
+                "liveOrderBookMetrics" -> {
+                    val age = now - item.optLong("updatedAt", 0L)
+                    if (age in 0..5_000L) rows.add(symbol + " • Bid " + item.optDouble("bestBid") + " / Ask " + item.optDouble("bestAsk") +
+                        " • спред " + String.format(Locale.US, "%.4f%%", item.optDouble("spreadPct")) +
+                        " • дисбаланс " + String.format(Locale.US, "%.1f%%", item.optDouble("imbalance") * 100.0) +
+                        " • microprice " + item.optDouble("microprice"))
+                }
+                "liveTradeFlow" -> {
+                    val tradeAge = now - item.optLong("lastTradeAt", 0L)
+                    val ticker = tickerData.optJSONObject(symbol) ?: org.json.JSONObject()
+                    val tickerAge = now - ticker.optLong("_receivedAt", 0L)
+                    val derivatives = if (tickerAge in 0..15_000L) " • OI: " + ticker.optString("openInterest", "—") +
+                        " • Funding: " + ticker.optString("fundingRate", "—") else " • OI/Funding: нет свежего тикера"
+                    val tradeFreshness = if (tradeAge >= 0L) (tradeAge / 1000L).toString() + "с назад" else "время некорректно"
+                    rows.add(symbol + " • CVD с начала сессии: " + String.format(Locale.US, "%.4f", item.optDouble("cvd")) +
+                        " • последняя сделка " + tradeFreshness + derivatives)
+                }
+            }
+        }
+        val header = "LIVE • обновлено " + ((now - updated) / 1000L) + " сек. назад"
+        return header + if (rows.isEmpty()) "\nПоток активен, ожидаем данные выбранного раздела." else "\n" + rows.joinToString("\n")
+    }
+    private fun showHeatmap() {
+        section("Тепловая карта рынка", "Относительная сила и активность USDT-контрактов Bybit")
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveMarketTickers")))
+        card("ЧТО БУДЕТ ПОКАЗАНО", bodyText("• Изменение цены за 1ч и 24ч\n• Оборот и относительный всплеск объёма\n• Сила монеты относительно рынка\n• Зелёная/красная интенсивность движения\n• Фильтры по ликвидности и таймфрейму"))
+        card("ПРАВИЛО ДОСТОВЕРНОСТИ", bodyText("Каждая ячейка будет иметь время последнего обновления. Устаревшие данные будут помечаться отдельно, а не отображаться как текущие."))
+        content.addView(action("Открыть рынок") { showTab("Рынок") })
+    }
+
+    private fun showLiquidations() {
+        section("Ликвидации", "Публичная аналитика ликвидаций Bybit")
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveLiquidations")))
+        card("ПЛАН АНАЛИТИКИ", bodyText("• Поток ликвидаций LONG и SHORT с отметками времени\n• Суммарный объём за выбранный интервал\n• Крупные события и всплески потока\n• Разделение фактических событий и расчётных уровней"))
+        card("ВАЖНО", bodyText("Публичный поток отражает доступные события, а не гарантированную полную картину всех биржевых ликвидаций. Расчётные зоны не будут выдаваться за подтверждённые уровни."))
+    }
+
+    private fun showOrderBook() {
+        section("Стакан заявок", "Bybit V5 • публичная глубина рынка")
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveOrderBookMetrics")))
+        card("МЕТРИКИ", bodyText("• Лучшие Bid / Ask и спред\n• Глубина заявок на нескольких уровнях\n• Дисбаланс Bid/Ask\n• Microprice\n• Контроль последовательности и свежести обновлений"))
+        card("ЗАЩИТА ДАННЫХ", bodyText("При потере snapshot, нарушении последовательности или устаревании поток будет помечен как недостоверный до восстановления."))
+    }
+
+    private fun showMarketStructure() {
+        section("Микроструктура рынка", "Дополнительные подтверждения для LONG / SHORT / WAIT")
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveTradeFlow")))
+        card("ПЛАН МЕТРИК", bodyText("• CVD — кумулятивная дельта сделок\n• Open Interest — открытый интерес\n• Funding Rate — ставка финансирования\n• VWAP — средневзвешенная цена\n• Volume Profile и POC — профиль объёма"))
+        card("КАК ЭТО БУДЕТ РАБОТАТЬ", bodyText("Метрики станут дополнительными фильтрами, а не самостоятельной командой на вход. При отсутствии или устаревании источника AI снизит уверенность либо выберет WAIT."))
     }
 
     private fun showOverview() {
@@ -769,8 +859,7 @@ class MainActivity : Activity() {
                 val pos = positions.optJSONObject(i) ?: continue
                 val entry = pos.optDouble("entry")
                 if (entry > 0.0) {
-                    pos.put("tp", if (pos.optString("side") == "LONG") entry * (1.0 + percent / 100.0)
-                        else entry * (1.0 - percent / 100.0))
+                    pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, pos.optString("side"), percent.toDouble()))
                 }
             }
             prefs.edit().putFloat("tpPercent", percent).putString("positions", positions.toString()).apply()
@@ -793,8 +882,8 @@ class MainActivity : Activity() {
                 val entry = pos.optDouble("entry")
                 if (entry <= 0.0) continue
                 val isLong = pos.optString("side") == "LONG"
-                pos.put("sl", if (isLong) entry * 0.98 else entry * 1.02)
-                pos.put("tp", if (isLong) entry * 1.03 else entry * 0.97)
+                pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
+                pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
             }
             prefs.edit()
                 .putFloat("tpPercent", 3f)

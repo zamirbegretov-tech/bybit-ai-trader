@@ -1,0 +1,293 @@
+package com.zamir.bybitaitrader
+
+import android.content.Context
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
+
+/** Public-only Bybit V5 linear stream. No authentication or private topics. */
+object BybitPublicStream {
+    private const val TAG = "BybitPublicStream"
+    private val running = AtomicBoolean(false)
+    private val scheduler = Executors.newSingleThreadScheduledExecutor()
+    private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+    private val books = ConcurrentHashMap<String, BybitOrderBook>()
+    private val cvd = ConcurrentHashMap<String, Double>()
+    private val lastTradeAt = ConcurrentHashMap<String, Long>()
+    private val lastPrice = ConcurrentHashMap<String, Double>()
+    private val lastTicker = ConcurrentHashMap<String, JSONObject>()
+    private val liquidations = ConcurrentHashMap<String, MutableList<JSONObject>>()
+    @Volatile private var appContext: Context? = null
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var connected = false
+    @Volatile private var activeSymbols: List<String> = BybitStreamConfig.DEFAULT_SYMBOLS
+    @Volatile private var heartbeat: ScheduledFuture<*>? = null
+    @Volatile private var reconnect: ScheduledFuture<*>? = null
+    @Volatile private var reconnectAttempt = 0
+    @Volatile private var lastPersistAt = 0L
+
+    fun start(context: Context) {
+        appContext = context.applicationContext
+        if (running.compareAndSet(false, true)) {
+            setStatus("Подключение к публичному потоку Bybit…")
+            connect()
+        }
+    }
+
+    /** Update the live universe from the scanner's ranked liquid contracts. */
+    fun updateSymbols(context: Context, symbols: List<String>) {
+        appContext = context.applicationContext
+        val next = BybitStreamConfig.normalizeSymbols(symbols)
+        val previous = activeSymbols
+        if (next == previous) return
+        activeSymbols = next
+        val removed = previous.filterNot { next.contains(it) }
+        val added = next.filterNot { previous.contains(it) }
+        if (running.get() && connected) {
+            val current = socket
+            if (current != null) {
+                val unsubscribeOk = removed.isEmpty() || current.send(
+                    JSONObject().put("op", "unsubscribe")
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed).forEach { args.put(it) } })
+                        .toString()
+                )
+                val subscribeOk = added.isEmpty() || current.send(
+                    JSONObject().put("op", "subscribe")
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added).forEach { args.put(it) } })
+                        .toString()
+                )
+                if (!unsubscribeOk || !subscribeOk) {
+                    connected = false
+                    current.close(1011, "subscription update failed")
+                } else {
+                    setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
+                }
+            }
+        }
+        removed.forEach { symbol ->
+            books.remove(symbol)
+            cvd.remove(symbol)
+            lastTradeAt.remove(symbol)
+            lastPrice.remove(symbol)
+            lastTicker.remove(symbol)
+            liquidations.remove(symbol)
+        }
+    }
+
+    fun activeSymbols(): List<String> = activeSymbols
+
+    fun stop() {
+        running.set(false)
+        connected = false
+        heartbeat?.cancel(false); heartbeat = null
+        reconnect?.cancel(false); reconnect = null
+        socket?.close(1000, "service stopped")
+        socket = null
+        books.values.forEach { it.clear() }
+        setStatus("Поток остановлен")
+    }
+
+    private fun connect() {
+        if (!running.get()) return
+        val request = Request.Builder().url(BybitStreamConfig.ENDPOINT).build()
+        socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!running.get()) { webSocket.close(1000, "stopped"); return }
+                reconnectAttempt = 0
+                connected = true
+                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
+                val args = JSONArray()
+                BybitStreamConfig.topics(activeSymbols).forEach { args.put(it) }
+                if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
+                    connected = false
+                    webSocket.close(1011, "initial subscription send failed")
+                    return
+                }
+                heartbeat?.cancel(false)
+                heartbeat = scheduler.scheduleAtFixedRate({
+                    if (running.get()) webSocket.send(JSONObject().put("op", "ping").toString())
+                }, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS)
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try { handleMessage(JSONObject(text)) }
+                catch (error: Exception) { Log.w(TAG, "Не удалось разобрать сообщение Bybit", error) }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                connected = false
+                heartbeat?.cancel(false)
+                if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
+            }
+
+            override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
+                connected = false
+                heartbeat?.cancel(false)
+                Log.w(TAG, "WebSocket failure", error)
+                if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
+            }
+        })
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        if (!running.get()) return
+        setStatus("$reason • повторное подключение")
+        reconnect?.cancel(false)
+        val base = BybitStreamConfig.reconnectDelayMs(reconnectAttempt++)
+        val delay = (base + Random.nextLong(0L, (base / 4L).coerceAtLeast(1L))).coerceAtMost(BybitStreamConfig.MAX_RECONNECT_DELAY_MS)
+        reconnect = scheduler.schedule({ connect() }, delay, TimeUnit.MILLISECONDS)
+    }
+
+    private fun handleMessage(root: JSONObject) {
+        if (root.optString("op") == "subscribe") {
+            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} контрактов")
+            else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
+            return
+        }
+        val topic = root.optString("topic")
+        if (topic.isBlank()) return
+        val timestamp = root.optLong("ts", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis()
+        when {
+            topic.startsWith("orderbook.") -> handleBook(topic, root, timestamp)
+            topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
+            topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
+            topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
+        }
+        persistIfDue(timestamp)
+    }
+
+    private fun handleBook(topic: String, root: JSONObject, timestamp: Long) {
+        val data = root.optJSONObject("data") ?: return
+        val symbol = data.optString("s").ifBlank { topic.substringAfterLast('.') }
+        val updateId = data.optLong("u", -1L)
+        val sequence = data.optLong("seq", -1L)
+        if (updateId < 0L || sequence < 0L) return
+        val bids = parseLevels(data.optJSONArray("b"))
+        val asks = parseLevels(data.optJSONArray("a"))
+        val book = books.getOrPut(symbol) { BybitOrderBook(50) }
+        val result = if (root.optString("type") == "snapshot") book.applySnapshot(bids, asks, updateId, sequence, timestamp)
+                    else book.applyDelta(bids, asks, updateId, sequence, timestamp)
+        if (result == BookUpdateResult.INVALID || result == BookUpdateResult.NEEDS_SNAPSHOT) {
+            book.clear()
+            socket?.send(JSONObject().put("op", "unsubscribe").put("args", JSONArray().put(topic)).toString())
+            socket?.send(JSONObject().put("op", "subscribe").put("args", JSONArray().put(topic)).toString())
+        }
+    }
+
+    private fun parseLevels(array: JSONArray?): List<BookLevel> {
+        if (array == null) return emptyList()
+        val levels = ArrayList<BookLevel>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONArray(i) ?: continue
+            val price = item.optString(0).toDoubleOrNull() ?: continue
+            val size = item.optString(1).toDoubleOrNull() ?: continue
+            levels.add(BookLevel(price, size))
+        }
+        return levels
+    }
+
+    private fun handleTrades(topic: String, root: JSONObject, timestamp: Long) {
+        val symbol = topic.substringAfterLast('.')
+        val trades = root.optJSONArray("data") ?: return
+        var net = cvd[symbol] ?: 0.0
+        var price = lastPrice[symbol] ?: 0.0
+        var tradeTime = timestamp
+        for (i in 0 until trades.length()) {
+            val trade = trades.optJSONObject(i) ?: continue
+            val volume = trade.optString("v").toDoubleOrNull() ?: continue
+            val tradePrice = trade.optString("p").toDoubleOrNull() ?: continue
+            val side = trade.optString("S")
+            if (volume <= 0.0 || tradePrice <= 0.0 || (side != "Buy" && side != "Sell")) continue
+            net += if (side == "Buy") volume else -volume
+            price = tradePrice
+            tradeTime = trade.optLong("T", timestamp)
+        }
+        cvd[symbol] = net
+        if (price > 0.0) lastPrice[symbol] = price
+        lastTradeAt[symbol] = tradeTime
+    }
+
+    private fun handleTicker(topic: String, root: JSONObject, timestamp: Long) {
+        val symbol = topic.substringAfterLast('.')
+        val data = root.optJSONObject("data") ?: return
+        val previous = lastTicker[symbol] ?: JSONObject()
+        val keys = data.keys()
+        while (keys.hasNext()) { val key = keys.next(); previous.put(key, data.opt(key)) }
+        previous.put("_receivedAt", timestamp)
+        lastTicker[symbol] = previous
+        previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let { lastPrice[symbol] = it }
+        lastTradeAt.putIfAbsent(symbol, timestamp)
+    }
+
+    private fun handleLiquidations(topic: String, root: JSONObject, timestamp: Long) {
+        val symbol = topic.substringAfterLast(".")
+        val events = root.optJSONArray("data") ?: return
+        val buffer = liquidations.getOrPut(symbol) { mutableListOf() }
+        synchronized(buffer) {
+            for (i in 0 until events.length()) {
+                val event = events.optJSONObject(i) ?: continue
+                val side = event.optString("S")
+                val positionSide = BybitStreamConfig.liquidatedPositionSide(side) ?: continue
+                val quantity = event.optString("v").toDoubleOrNull() ?: continue
+                val price = event.optString("p").toDoubleOrNull() ?: continue
+                if (quantity <= 0.0 || price <= 0.0 || (side != "Buy" && side != "Sell")) continue
+                buffer.add(JSONObject().put("side", side).put("positionSide", positionSide).put("quantity", quantity).put("price", price)
+                    .put("value", quantity * price).put("time", event.optLong("T", timestamp)))
+            }
+            while (buffer.size > 20) buffer.removeAt(0)
+        }
+    }
+
+    private fun liquidationJson(): JSONObject {
+        val result = JSONObject()
+        liquidations.forEach { (symbol, events) ->
+            val array = JSONArray()
+            synchronized(events) { events.forEach { array.put(it) } }
+            result.put(symbol, array)
+        }
+        return result
+    }
+    private fun persistIfDue(now: Long) {
+        if (now - lastPersistAt < 1_000L) return
+        lastPersistAt = now
+        val bookJson = JSONObject()
+        books.forEach { (symbol, book) ->
+            val m = book.metrics(nowMs = now) ?: return@forEach
+            bookJson.put(symbol, JSONObject().put("bestBid", m.bestBid).put("bestAsk", m.bestAsk)
+                .put("spreadPct", m.spreadPct).put("bidDepth", m.bidDepth).put("askDepth", m.askDepth)
+                .put("imbalance", m.imbalance).put("microprice", m.microprice).put("updateId", m.updateId)
+                .put("sequence", m.sequence).put("updatedAt", m.updatedAtMs))
+        }
+        val tickerJson = JSONObject()
+        lastTicker.forEach { (symbol, data) -> tickerJson.put(symbol, data) }
+        val flowJson = JSONObject()
+        cvd.forEach { (symbol, value) ->
+            flowJson.put(symbol, JSONObject().put("cvd", value).put("lastPrice", lastPrice[symbol] ?: 0.0)
+                .put("lastTradeAt", lastTradeAt[symbol] ?: 0L))
+        }
+        appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
+            ?.putString("liveOrderBookMetrics", bookJson.toString())
+            ?.putString("liveMarketTickers", tickerJson.toString())
+            ?.putString("liveTradeFlow", flowJson.toString())
+            ?.putString("liveLiquidations", liquidationJson().toString())
+            ?.putLong("liveMarketUpdatedAt", now)
+            ?.putString("liveMarketStreamStatus", "Подключено • публичные данные Bybit")?.apply()
+    }
+
+    private fun setStatus(value: String) {
+        appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
+            ?.putString("liveMarketStreamStatus", value)
+            ?.putLong("liveMarketStatusAt", System.currentTimeMillis())?.apply()
+    }
+}

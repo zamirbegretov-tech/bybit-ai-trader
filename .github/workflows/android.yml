@@ -1,4 +1,4 @@
-name: Android debug build
+name: Android debug build # CI for demo-only app
 on:
   push:
     branches: [ "main", "institutional-ai-roadmap" ]
@@ -18,7 +18,7 @@ jobs:
         with:
           gradle-version: 8.9
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: bybit-ai-trader-debug-apk
