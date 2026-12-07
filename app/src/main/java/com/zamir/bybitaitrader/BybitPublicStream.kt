@@ -60,7 +60,7 @@ object BybitPublicStream {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
                 reconnectAttempt = 0
-                setStatus("WebSocket подключён • подписка на ${BybitStreamConfig.SYMBOLS.size} контрактов")
+                setStatus("WebSocket подключён • ожидаем подтверждение подписки")
                 val args = JSONArray()
                 BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).forEach { args.put(it) }
                 webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())
@@ -98,6 +98,11 @@ object BybitPublicStream {
     }
 
     private fun handleMessage(root: JSONObject) {
+        if (root.optString("op") == "subscribe") {
+            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${BybitStreamConfig.SYMBOLS.size} контрактов")
+            else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
+            return
+        }
         val topic = root.optString("topic")
         if (topic.isBlank()) return
         val timestamp = root.optLong("ts", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis()
