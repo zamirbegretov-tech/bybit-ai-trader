@@ -20,7 +20,7 @@ object BybitStreamConfig {
     }
 
     fun topics(symbols: List<String>): List<String> = normalizeSymbols(symbols).flatMap { symbol ->
-        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "allLiquidation.$symbol")
+        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "allLiquidation.$symbol", "kline.1.$symbol", "kline.5.$symbol")
     }
 
     fun liquidatedPositionSide(exchangeSide: String): String? = when (exchangeSide) {

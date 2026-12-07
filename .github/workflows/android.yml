@@ -1,9 +1,9 @@
 name: Android debug build # CI for demo-only app
 on:
   push:
-    branches: [ "main", "institutional-ai-roadmap", "orderbook-rest-recovery" ]
+    branches: [ "main", "institutional-ai-roadmap", "orderbook-rest-recovery", "phase4a-market-intelligence" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "orderbook-rest-recovery" ]
   workflow_dispatch:
 jobs:
   build:

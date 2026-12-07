@@ -28,6 +28,8 @@ object BybitPublicStream {
     private val bookLocks = ConcurrentHashMap<String, Any>()
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val books = ConcurrentHashMap<String, BybitOrderBook>()
+    private val intelligence = ConcurrentHashMap<String, MarketIntelligence>()
+    private val candleStores = ConcurrentHashMap<String, MarketCandleStore>()
     private val cvd = ConcurrentHashMap<String, Double>()
     private val lastTradeAt = ConcurrentHashMap<String, Long>()
     private val lastPrice = ConcurrentHashMap<String, Double>()
@@ -84,6 +86,8 @@ object BybitPublicStream {
         removed.forEach { symbol ->
             recoveryInFlight.remove(symbol)
             books.remove(symbol)
+            intelligence.remove(symbol)
+            candleStores.keys.filter { it.startsWith("$symbol:") }.forEach { candleStores.remove(it) }
             cvd.remove(symbol)
             lastTradeAt.remove(symbol)
             lastPrice.remove(symbol)
@@ -103,6 +107,13 @@ object BybitPublicStream {
         socket?.close(1000, "service stopped")
         socket = null
         books.values.forEach { it.clear() }
+        intelligence.values.forEach { it.clear() }
+        candleStores.values.forEach { it.clear() }
+        cvd.clear()
+        lastTradeAt.clear()
+        appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
+            ?.putString("liveMarketIntelligence", "{}")?.putString("liveKlineMetrics", "{}")
+            ?.putString("liveTradeFlow", "{}")?.apply()
         setStatus("Поток остановлен")
     }
 
@@ -226,8 +237,14 @@ object BybitPublicStream {
     private fun invalidateBooks() {
         recoveryGeneration.incrementAndGet()
         books.forEach { (symbol, book) -> synchronized(bookLocks.getOrPut(symbol) { Any() }) { book.clear() } }
+        // A disconnect breaks rolling windows; rebuild them from fresh post-reconnect trades.
+        intelligence.values.forEach { it.clear() }
+        candleStores.values.forEach { it.clear() }
+        cvd.clear()
+        lastTradeAt.clear()
         appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
-            ?.putString("liveOrderBookMetrics", "{}")?.apply()
+            ?.putString("liveOrderBookMetrics", "{}")?.putString("liveMarketIntelligence", "{}")
+            ?.putString("liveKlineMetrics", "{}")?.putString("liveTradeFlow", "{}")?.apply()
     }
     private fun parseLevels(array: JSONArray?): List<BookLevel> {
         if (array == null) return emptyList()
@@ -247,19 +264,52 @@ object BybitPublicStream {
         var net = cvd[symbol] ?: 0.0
         var price = lastPrice[symbol] ?: 0.0
         var tradeTime = timestamp
+        val engine = intelligence.getOrPut(symbol) { MarketIntelligence() }
         for (i in 0 until trades.length()) {
             val trade = trades.optJSONObject(i) ?: continue
             val volume = trade.optString("v").toDoubleOrNull() ?: continue
             val tradePrice = trade.optString("p").toDoubleOrNull() ?: continue
             val side = trade.optString("S")
+            val matchedAt = trade.optLong("T", timestamp)
             if (volume <= 0.0 || tradePrice <= 0.0 || (side != "Buy" && side != "Sell")) continue
             net += if (side == "Buy") volume else -volume
             price = tradePrice
-            tradeTime = trade.optLong("T", timestamp)
+            tradeTime = matchedAt
+            val tradeId = trade.optString("i").ifBlank { "$symbol-$matchedAt-$i" }
+            engine.add(MarketTrade(tradeId, matchedAt, tradePrice, volume, side == "Buy"), timestamp)
         }
         cvd[symbol] = net
         if (price > 0.0) lastPrice[symbol] = price
         lastTradeAt[symbol] = tradeTime
+    }
+
+    private fun handleKline(topic: String, root: JSONObject, timestamp: Long) {
+        val parts = topic.split('.')
+        if (parts.size != 3) return
+        val interval = parts[1].toLongOrNull() ?: return
+        val symbol = parts[2]
+        val intervalMs = interval * 60_000L
+        val data = root.optJSONArray("data") ?: return
+        val store = candleStores.getOrPut("$symbol:$interval") { MarketCandleStore(intervalMs) }
+        for (i in 0 until data.length()) {
+            val item = data.optJSONObject(i) ?: continue
+            val start = item.optLong("start", -1L)
+            val end = item.optLong("end", -1L)
+            val updatedAt = item.optLong("timestamp", timestamp)
+            val candle = MarketCandle(
+                startTimeMs = start,
+                endTimeMs = end,
+                open = item.optString("open").toDoubleOrNull() ?: Double.NaN,
+                high = item.optString("high").toDoubleOrNull() ?: Double.NaN,
+                low = item.optString("low").toDoubleOrNull() ?: Double.NaN,
+                close = item.optString("close").toDoubleOrNull() ?: Double.NaN,
+                volume = item.optString("volume").toDoubleOrNull() ?: Double.NaN,
+                turnover = item.optString("turnover").toDoubleOrNull() ?: Double.NaN,
+                confirmed = item.optBoolean("confirm"),
+                updatedAtMs = updatedAt
+            )
+            store.upsert(candle, timestamp)
+        }
     }
 
     private fun handleTicker(topic: String, root: JSONObject, timestamp: Long) {
@@ -320,10 +370,37 @@ object BybitPublicStream {
             flowJson.put(symbol, JSONObject().put("cvd", value).put("lastPrice", lastPrice[symbol] ?: 0.0)
                 .put("lastTradeAt", lastTradeAt[symbol] ?: 0L))
         }
+        val intelligenceJson = JSONObject()
+        intelligence.forEach { (symbol, engine) ->
+            val referencePrice = lastPrice[symbol] ?: return@forEach
+            val bucketSize = (referencePrice * 0.0005).coerceAtLeast(1e-8)
+            val snapshot = engine.snapshot(now, bucketSize) ?: return@forEach
+            intelligenceJson.put(symbol, JSONObject()
+                .put("cvd1m", snapshot.oneMinute.cvd).put("cvd5m", snapshot.fiveMinutes.cvd)
+                .put("cvd15m", snapshot.fifteenMinutes.cvd)
+                .put("vwap1m", snapshot.oneMinute.vwap).put("vwap5m", snapshot.fiveMinutes.vwap)
+                .put("vwap15m", snapshot.fifteenMinutes.vwap)
+                .put("poc", snapshot.pointOfControl ?: JSONObject.NULL)
+                .put("profileBucketSize", snapshot.profileBucketSize)
+                .put("latestTradeAt", snapshot.latestTradeAtMs ?: 0L)
+                .put("ageMs", snapshot.ageMs ?: -1L).put("fresh", snapshot.isFresh)
+                .put("complete", snapshot.isComplete))
+        }
+        val klineJson = JSONObject()
+        candleStores.forEach { (key, store) ->
+            val snapshot = store.snapshot(now) ?: return@forEach
+            val latest = snapshot.candles.lastOrNull() ?: return@forEach
+            klineJson.put(key, JSONObject().put("count", snapshot.candles.size)
+                .put("fresh", snapshot.isFresh).put("gap", snapshot.hasGap)
+                .put("latestStart", snapshot.latestStartTimeMs).put("close", latest.close)
+                .put("confirmed", latest.confirmed).put("updatedAt", latest.updatedAtMs))
+        }
         appContext?.getSharedPreferences("paper", Context.MODE_PRIVATE)?.edit()
             ?.putString("liveOrderBookMetrics", bookJson.toString())
             ?.putString("liveMarketTickers", tickerJson.toString())
             ?.putString("liveTradeFlow", flowJson.toString())
+            ?.putString("liveMarketIntelligence", intelligenceJson.toString())
+            ?.putString("liveKlineMetrics", klineJson.toString())
             ?.putString("liveLiquidations", liquidationJson().toString())
             ?.putLong("liveMarketUpdatedAt", now)
             ?.putString("liveMarketStreamStatus", "Подключено • публичные данные Bybit")?.apply()

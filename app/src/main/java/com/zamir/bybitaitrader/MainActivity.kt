@@ -549,10 +549,36 @@ class MainActivity : Activity() {
     }
 
     private fun showMarketStructure() {
-        section("Микроструктура рынка", "Дополнительные подтверждения для LONG / SHORT / WAIT")
-        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveTradeFlow")))
-        card("ПЛАН МЕТРИК", bodyText("• CVD — кумулятивная дельта сделок\n• Open Interest — открытый интерес\n• Funding Rate — ставка финансирования\n• VWAP — средневзвешенная цена\n• Volume Profile и POC — профиль объёма"))
-        card("КАК ЭТО БУДЕТ РАБОТАТЬ", bodyText("Метрики станут дополнительными фильтрами, а не самостоятельной командой на вход. При отсутствии или устаревании источника AI снизит уверенность либо выберет WAIT."))
+        section("Микроструктура рынка", "Публичные сделки и свечи Bybit • показатели пока информационные")
+        val prefs = getSharedPreferences("paper", 0)
+        card("СТАТУС ПОТОКА", bodyText(liveStreamText("liveTradeFlow")))
+        val intelligence = org.json.JSONObject(prefs.getString("liveMarketIntelligence", "{}") ?: "{}")
+        val candleMetrics = org.json.JSONObject(prefs.getString("liveKlineMetrics", "{}") ?: "{}")
+        val symbols = BybitPublicStream.activeSymbols().take(12)
+        val rows = symbols.mapNotNull { symbol ->
+            val item = intelligence.optJSONObject(symbol) ?: return@mapNotNull null
+            val age = item.optLong("ageMs", -1L)
+            val fresh = item.optBoolean("fresh", false)
+            val poc = if (item.isNull("poc")) "—" else "%.6f".format(Locale.US, item.optDouble("poc"))
+            val one = candleMetrics.optJSONObject(symbol + ":1")
+            val five = candleMetrics.optJSONObject(symbol + ":5")
+            val candleText = listOfNotNull(
+                one?.let { "1m " + (if (it.optBoolean("fresh")) "OK" else "STALE") + (if (it.optBoolean("gap")) " GAP" else "") },
+                five?.let { "5m " + (if (it.optBoolean("fresh")) "OK" else "STALE") + (if (it.optBoolean("gap")) " GAP" else "") }
+            ).joinToString(" • ").ifBlank { "Свечи ожидаются" }
+            symbol + " • " + (if (!fresh) "УСТАРЕЛО" else if (!item.optBoolean("complete", false)) "НЕПОЛНАЯ ИСТОРИЯ" else "АКТУАЛЬНО") + " (" + (if (age >= 0) (age / 1000).toString() else "—") + "с)\n" +
+                "CVD 1/5/15m: " + "%.4f".format(Locale.US, item.optDouble("cvd1m")) + " / " + "%.4f".format(Locale.US, item.optDouble("cvd5m")) + " / " + "%.4f".format(Locale.US, item.optDouble("cvd15m")) + "\n" +
+                "VWAP 1/5/15m: " + "%.6f".format(Locale.US, item.optDouble("vwap1m")) + " / " + "%.6f".format(Locale.US, item.optDouble("vwap5m")) + " / " + "%.6f".format(Locale.US, item.optDouble("vwap15m")) + "\n" +
+                "POC ≈ " + poc + " • " + candleText
+        }
+        card("ROLLING CVD • VWAP • POC", bodyText(
+            if (rows.isEmpty()) "Ожидаем новые сделки и свечи после подключения потока." else rows.joinToString("\n\n")
+        ))
+        card("КАК ЧИТАТЬ ПОКАЗАТЕЛИ", bodyText(
+            "CVD = объём агрессивных покупок минус продаж в единицах количества контракта. VWAP рассчитан по публичным сделкам. POC — приблизительный центр ценового интервала с наибольшим объёмом; ширина интервала около 0,05% цены.\n\n" +
+            "Свечи 1m/5m показывают свежесть и пропуски. GAP означает, что в последовательности свечей есть разрыв. После переподключения накопительные окна собираются заново."
+        ))
+        card("ВАЖНО", bodyText("Эти данные пока не меняют LONG/SHORT и не открывают сделки. Нет свежих сделок — метрика помечается как устаревшая. Свечной OHLCV не используется как точный профиль объёма."))
     }
 
     private fun showOverview() {
