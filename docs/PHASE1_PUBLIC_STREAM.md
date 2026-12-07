@@ -1,5 +1,7 @@
 # Phase 1 — public Bybit stream integration
 
+Release target: Android `0.10.1` (versionCode `19`).
+
 ## Implemented in the Android app
 - One public-only Bybit V5 linear WebSocket connection: `wss://stream.bybit.com/v5/public/linear`.
 - Bounded initial universe of 10 liquid USDT perpetual symbols.
