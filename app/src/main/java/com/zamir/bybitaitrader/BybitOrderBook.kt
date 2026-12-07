@@ -46,6 +46,10 @@ class BybitOrderBook(private val maxDepth: Int = 50) {
     ): BookUpdateResult {
         if (newUpdateId < 0L || newSequence < 0L || timestampMs <= 0L ||
             !validLevels(bidLevels) || !validLevels(askLevels)) return BookUpdateResult.INVALID
+        // A late REST bootstrap must never overwrite a newer WebSocket snapshot/delta.
+        if (initialized && (newSequence < sequence || (newSequence == sequence && newUpdateId < updateId))) {
+            return BookUpdateResult.IGNORED_OLD
+        }
 
         val nextBids = TreeMap<Double, Double>(compareByDescending { it })
         val nextAsks = TreeMap<Double, Double>()
