@@ -27,6 +27,7 @@ object BybitPublicStream {
     private val lastTradeAt = ConcurrentHashMap<String, Long>()
     private val lastPrice = ConcurrentHashMap<String, Double>()
     private val lastTicker = ConcurrentHashMap<String, JSONObject>()
+    private val liquidations = ConcurrentHashMap<String, MutableList<JSONObject>>()
     @Volatile private var appContext: Context? = null
     @Volatile private var socket: WebSocket? = null
     @Volatile private var heartbeat: ScheduledFuture<*>? = null
@@ -104,6 +105,7 @@ object BybitPublicStream {
             topic.startsWith("orderbook.") -> handleBook(topic, root, timestamp)
             topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
             topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
+            topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
         }
         persistIfDue(timestamp)
     }
@@ -169,6 +171,33 @@ object BybitPublicStream {
         lastTradeAt.putIfAbsent(symbol, timestamp)
     }
 
+    private fun handleLiquidations(topic: String, root: JSONObject, timestamp: Long) {
+        val symbol = topic.substringAfterLast(".")
+        val events = root.optJSONArray("data") ?: return
+        val buffer = liquidations.getOrPut(symbol) { mutableListOf() }
+        synchronized(buffer) {
+            for (i in 0 until events.length()) {
+                val event = events.optJSONObject(i) ?: continue
+                val side = event.optString("S")
+                val quantity = event.optString("v").toDoubleOrNull() ?: continue
+                val price = event.optString("p").toDoubleOrNull() ?: continue
+                if (quantity <= 0.0 || price <= 0.0 || (side != "Buy" && side != "Sell")) continue
+                buffer.add(JSONObject().put("side", side).put("quantity", quantity).put("price", price)
+                    .put("value", quantity * price).put("time", event.optLong("T", timestamp)))
+            }
+            while (buffer.size > 20) buffer.removeAt(0)
+        }
+    }
+
+    private fun liquidationJson(): JSONObject {
+        val result = JSONObject()
+        liquidations.forEach { (symbol, events) ->
+            val array = JSONArray()
+            synchronized(events) { events.forEach { array.put(it) } }
+            result.put(symbol, array)
+        }
+        return result
+    }
     private fun persistIfDue(now: Long) {
         if (now - lastPersistAt < 1_000L) return
         lastPersistAt = now
@@ -191,6 +220,7 @@ object BybitPublicStream {
             ?.putString("liveOrderBookMetrics", bookJson.toString())
             ?.putString("liveMarketTickers", tickerJson.toString())
             ?.putString("liveTradeFlow", flowJson.toString())
+            ?.putString("liveLiquidations", liquidationJson().toString())
             ?.putLong("liveMarketUpdatedAt", now)
             ?.putString("liveMarketStreamStatus", "Подключено • публичные данные Bybit")?.apply()
     }
