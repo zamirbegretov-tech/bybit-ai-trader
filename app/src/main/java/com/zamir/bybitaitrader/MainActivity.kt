@@ -499,6 +499,8 @@ class MainActivity : Activity() {
             val item = data.optJSONObject(symbol) ?: continue
             when (key) {
                 "liveMarketTickers" -> {
+                    val tickerAge = now - item.optLong("_receivedAt", 0L)
+                    if (tickerAge !in 0..15_000L) continue
                     val change = (item.optString("price24hPcnt").toDoubleOrNull() ?: 0.0) * 100.0
                     rows.add(symbol + " • " + item.optString("lastPrice") + " • 24ч " + String.format(Locale.US, "%.2f%%", change))
                 }
@@ -510,10 +512,14 @@ class MainActivity : Activity() {
                         " • microprice " + item.optDouble("microprice"))
                 }
                 "liveTradeFlow" -> {
+                    val tradeAge = now - item.optLong("lastTradeAt", 0L)
                     val ticker = tickerData.optJSONObject(symbol) ?: org.json.JSONObject()
+                    val tickerAge = now - ticker.optLong("_receivedAt", 0L)
+                    val derivatives = if (tickerAge in 0..15_000L) " • OI: " + ticker.optString("openInterest", "—") +
+                        " • Funding: " + ticker.optString("fundingRate", "—") else " • OI/Funding: нет свежего тикера"
+                    val tradeFreshness = if (tradeAge >= 0L) (tradeAge / 1000L).toString() + "с назад" else "время некорректно"
                     rows.add(symbol + " • CVD с начала сессии: " + String.format(Locale.US, "%.4f", item.optDouble("cvd")) +
-                        " • OI: " + ticker.optString("openInterest", "—") +
-                        " • Funding: " + ticker.optString("fundingRate", "—"))
+                        " • последняя сделка " + tradeFreshness + derivatives)
                 }
             }
         }
