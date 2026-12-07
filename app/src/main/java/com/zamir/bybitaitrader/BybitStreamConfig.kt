@@ -7,7 +7,7 @@ object BybitStreamConfig {
     const val MAX_RECONNECT_DELAY_MS = 30_000L
     val SYMBOLS = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT")
     fun topics(symbols: List<String>): List<String> = symbols.distinct().flatMap { symbol ->
-        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol")
+        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "allLiquidation.$symbol")
     }
     fun reconnectDelayMs(attempt: Int): Long {
         val exponent = attempt.coerceIn(0, 5)
