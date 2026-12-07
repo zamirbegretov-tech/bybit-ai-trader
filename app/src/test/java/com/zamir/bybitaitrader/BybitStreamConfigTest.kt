@@ -13,6 +13,11 @@ class BybitStreamConfigTest {
         assertTrue(topics.contains("orderbook.50.BTCUSDT"))
         assertTrue(topics.contains("allLiquidation.ETHUSDT"))
     }
+    @Test fun liquidationSideMapsToTheCorrectLiquidatedPosition() {
+        assertEquals("LONG", BybitStreamConfig.liquidatedPositionSide("Buy"))
+        assertEquals("SHORT", BybitStreamConfig.liquidatedPositionSide("Sell"))
+        assertEquals(null, BybitStreamConfig.liquidatedPositionSide("unknown"))
+    }
     @Test fun reconnectBackoffIsExponentialAndBounded() {
         assertEquals(1_000L, BybitStreamConfig.reconnectDelayMs(0))
         assertEquals(2_000L, BybitStreamConfig.reconnectDelayMs(1))
