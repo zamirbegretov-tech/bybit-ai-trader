@@ -77,6 +77,13 @@ class BybitOrderBookTest {
         assertNull(b.metrics(nowMs = 1_100L))
     }
 
+    @Test fun olderSnapshotCannotOverwriteNewerWebSocketBook() {
+        val b = book()
+        assertEquals(BookUpdateResult.APPLIED, b.applyDelta(listOf(BookLevel(100.0, 5.0)), emptyList(), 12L, 105L, 1_200L))
+        assertEquals(BookUpdateResult.IGNORED_OLD, b.applySnapshot(
+            listOf(BookLevel(100.0, 1.0)), listOf(BookLevel(101.0, 1.0)), 11L, 104L, 1_300L))
+        assertEquals(5.0, b.metrics(depth = 1, nowMs = 1_400L)!!.bidDepth, 0.0)
+    }
     @Test fun depthIsBoundedToConfiguredMaximum() {
         val b = BybitOrderBook(2)
         assertEquals(BookUpdateResult.APPLIED,
