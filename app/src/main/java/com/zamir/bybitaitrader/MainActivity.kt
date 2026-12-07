@@ -566,7 +566,7 @@ class MainActivity : Activity() {
                 one?.let { "1m " + (if (it.optBoolean("fresh")) "OK" else "STALE") + (if (it.optBoolean("gap")) " GAP" else "") },
                 five?.let { "5m " + (if (it.optBoolean("fresh")) "OK" else "STALE") + (if (it.optBoolean("gap")) " GAP" else "") }
             ).joinToString(" • ").ifBlank { "Свечи ожидаются" }
-            symbol + " • " + (if (fresh) "АКТУАЛЬНО" else "УСТАРЕЛО") + " (" + (if (age >= 0) (age / 1000).toString() else "—") + "с)\n" +
+            symbol + " • " + (if (!fresh) "УСТАРЕЛО" else if (!item.optBoolean("complete", false)) "НЕПОЛНАЯ ИСТОРИЯ" else "АКТУАЛЬНО") + " (" + (if (age >= 0) (age / 1000).toString() else "—") + "с)\n" +
                 "CVD 1/5/15m: " + "%.4f".format(Locale.US, item.optDouble("cvd1m")) + " / " + "%.4f".format(Locale.US, item.optDouble("cvd5m")) + " / " + "%.4f".format(Locale.US, item.optDouble("cvd15m")) + "\n" +
                 "VWAP 1/5/15m: " + "%.6f".format(Locale.US, item.optDouble("vwap1m")) + " / " + "%.6f".format(Locale.US, item.optDouble("vwap5m")) + " / " + "%.6f".format(Locale.US, item.optDouble("vwap15m")) + "\n" +
                 "POC ≈ " + poc + " • " + candleText
