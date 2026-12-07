@@ -17,6 +17,7 @@ class MarketIntelligenceTest {
         assertEquals((2.0 * 100.0 + 3.0 * 90.0) / 5.0, s.fiveMinutes.vwap, 1e-9)
         assertEquals(3, s.fifteenMinutes.tradeCount)
         assertEquals(3.0, s.fifteenMinutes.cvd, 1e-9)
+        assertFalse(s.isComplete) // the full 15-minute window has not warmed up yet
     }
 
     @Test fun rejectsInvalidFutureAndDuplicateTrades() {
