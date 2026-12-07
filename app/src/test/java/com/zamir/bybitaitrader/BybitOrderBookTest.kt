@@ -54,7 +54,7 @@ class BybitOrderBookTest {
         val b = book()
         assertEquals(BookUpdateResult.IGNORED_OLD,
             b.applyDelta(listOf(BookLevel(100.0, 9.0)), emptyList(), 10L, 101L, 1_100L))
-        assertEquals(2.0, b.metrics(nowMs = 1_200L)!!.bidDepth, 0.0)
+        assertEquals(2.0, b.metrics(depth = 1, nowMs = 1_200L)!!.bidDepth, 0.0)
     }
 
     @Test fun crossedBookIsRejectedAtomically() {
