@@ -7,7 +7,7 @@ import kotlin.math.min
  * No exchange order API is called by this module.
  */
 object DemoRiskManager {
-    private const val RISK_PER_TRADE = 0.0025       // 0.25% of virtual equity
+    private const val RISK_PER_TRADE = DemoTradeConfig.RISK_PER_TRADE // 0.25% of virtual equity
     private const val MAX_NOTIONAL = 1.0            // cap exposure at 1x virtual equity
     private const val DAILY_LOSS_LIMIT = 0.01       // stop after 1% daily loss
     private const val MAX_TRADES_PER_DAY = 10
