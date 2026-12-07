@@ -473,9 +473,38 @@ class MainActivity : Activity() {
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
 
+    private fun liveStreamText(key: String): String {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val updated = prefs.getLong("liveMarketUpdatedAt", 0L)
+        if (updated <= 0L || now < updated || now - updated > 15_000L) return "НЕТ СВЕЖИХ ДАННЫХ • соединение не подтверждено или поток устарел."
+        val data = try { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val rows = mutableListOf<String>()
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val symbol = keys.next()
+            val item = data.optJSONObject(symbol) ?: continue
+            when (key) {
+                "liveMarketTickers" -> {
+                    val change = (item.optString("price24hPcnt").toDoubleOrNull() ?: 0.0) * 100.0
+                    rows.add(symbol + " • " + item.optString("lastPrice") + " • 24ч " + String.format(Locale.US, "%.2f%%", change))
+                }
+                "liveOrderBookMetrics" -> {
+                    val age = now - item.optLong("updatedAt", 0L)
+                    if (age in 0..5_000L) rows.add(symbol + " • Bid " + item.optDouble("bestBid") + " / Ask " + item.optDouble("bestAsk") +
+                        " • спред " + String.format(Locale.US, "%.4f%%", item.optDouble("spreadPct")) +
+                        " • дисбаланс " + String.format(Locale.US, "%.1f%%", item.optDouble("imbalance") * 100.0) +
+                        " • microprice " + item.optDouble("microprice"))
+                }
+                "liveTradeFlow" -> rows.add(symbol + " • CVD с начала сессии: " + String.format(Locale.US, "%.4f", item.optDouble("cvd")))
+            }
+        }
+        val header = "LIVE • обновлено " + ((now - updated) / 1000L) + " сек. назад"
+        return header + if (rows.isEmpty()) "\nПоток активен, ожидаем данные выбранного раздела." else "\n" + rows.joinToString("\n")
+    }
     private fun showHeatmap() {
         section("Тепловая карта рынка", "Относительная сила и активность USDT-контрактов Bybit")
-        card("СТАТУС МОДУЛЯ", bodyText("Экран и навигация готовы. Поток тикеров ещё подключается — значения не подменяются тестовыми цифрами."))
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveMarketTickers")))
         card("ЧТО БУДЕТ ПОКАЗАНО", bodyText("• Изменение цены за 1ч и 24ч\n• Оборот и относительный всплеск объёма\n• Сила монеты относительно рынка\n• Зелёная/красная интенсивность движения\n• Фильтры по ликвидности и таймфрейму"))
         card("ПРАВИЛО ДОСТОВЕРНОСТИ", bodyText("Каждая ячейка будет иметь время последнего обновления. Устаревшие данные будут помечаться отдельно, а не отображаться как текущие."))
         content.addView(action("Открыть рынок") { showTab("Рынок") })
@@ -490,14 +519,14 @@ class MainActivity : Activity() {
 
     private fun showOrderBook() {
         section("Стакан заявок", "Bybit V5 • публичная глубина рынка")
-        card("СТАТУС МОДУЛЯ", bodyText("Локальный обработчик стакана и расчёт метрик уже реализованы и покрыты тестами. WebSocket-подключение и отображение live-стакана ещё не завершены."))
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveOrderBookMetrics")))
         card("МЕТРИКИ", bodyText("• Лучшие Bid / Ask и спред\n• Глубина заявок на нескольких уровнях\n• Дисбаланс Bid/Ask\n• Microprice\n• Контроль последовательности и свежести обновлений"))
         card("ЗАЩИТА ДАННЫХ", bodyText("При потере snapshot, нарушении последовательности или устаревании поток будет помечен как недостоверный до восстановления."))
     }
 
     private fun showMarketStructure() {
         section("Микроструктура рынка", "Дополнительные подтверждения для LONG / SHORT / WAIT")
-        card("СТАТУС МОДУЛЯ", bodyText("Экран подготовлен. Метрики будут подключаться по отдельности после проверки источников и частоты обновления."))
+        card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveTradeFlow")))
         card("ПЛАН МЕТРИК", bodyText("• CVD — кумулятивная дельта сделок\n• Open Interest — открытый интерес\n• Funding Rate — ставка финансирования\n• VWAP — средневзвешенная цена\n• Volume Profile и POC — профиль объёма"))
         card("КАК ЭТО БУДЕТ РАБОТАТЬ", bodyText("Метрики станут дополнительными фильтрами, а не самостоятельной командой на вход. При отсутствии или устаревании источника AI снизит уверенность либо выберет WAIT."))
     }
