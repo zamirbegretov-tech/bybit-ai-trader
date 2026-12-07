@@ -24,9 +24,25 @@ class BybitStreamConfigTest {
         assertEquals(30_000L, BybitStreamConfig.reconnectDelayMs(5))
         assertEquals(30_000L, BybitStreamConfig.reconnectDelayMs(20))
     }
-    @Test fun subscriptionUniverseIsBoundedAndUnique() {
+    @Test fun defaultSubscriptionUniverseIsBoundedAndUnique() {
         assertEquals(10, BybitStreamConfig.SYMBOLS.distinct().size)
         assertTrue(BybitStreamConfig.SYMBOLS.all { it.endsWith("USDT") })
         assertEquals(40, BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).size)
+    }
+    @Test fun scannerUniverseIsNormalizedUniqueAndCappedAtTwentyFive() {
+        val symbols = (1..40).map { "coin${it}usdt" } + listOf("BTCUSDT", "BTCUSDT", "bad-symbol", "ETHBTC")
+        val normalized = BybitStreamConfig.normalizeSymbols(symbols)
+        assertEquals(25, normalized.size)
+        assertEquals(25, normalized.distinct().size)
+        assertTrue(normalized.all { it.matches(Regex("[A-Z0-9]{2,20}USDT")) })
+        assertEquals(100, BybitStreamConfig.topics(normalized).size)
+    }
+    @Test fun emptyOrInvalidUniverseFallsBackToBootstrapSymbols() {
+        assertEquals(BybitStreamConfig.DEFAULT_SYMBOLS, BybitStreamConfig.normalizeSymbols(emptyList()))
+        assertEquals(BybitStreamConfig.DEFAULT_SYMBOLS, BybitStreamConfig.normalizeSymbols(listOf("BTC-USD", "ETHBTC")))
+    }
+    @Test fun invalidSymbolsAreFilteredAndDuplicatesRemoved() {
+        assertEquals(listOf("BTCUSDT", "ETHUSDT"),
+            BybitStreamConfig.normalizeSymbols(listOf(" btcusdt ", "BTCUSDT", "ETHUSDT", "bad-symbol")))
     }
 }

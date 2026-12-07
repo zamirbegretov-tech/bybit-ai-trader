@@ -30,6 +30,8 @@ object BybitPublicStream {
     private val liquidations = ConcurrentHashMap<String, MutableList<JSONObject>>()
     @Volatile private var appContext: Context? = null
     @Volatile private var socket: WebSocket? = null
+    @Volatile private var connected = false
+    @Volatile private var activeSymbols: List<String> = BybitStreamConfig.DEFAULT_SYMBOLS
     @Volatile private var heartbeat: ScheduledFuture<*>? = null
     @Volatile private var reconnect: ScheduledFuture<*>? = null
     @Volatile private var reconnectAttempt = 0
@@ -43,8 +45,51 @@ object BybitPublicStream {
         }
     }
 
+    /** Update the live universe from the scanner's ranked liquid contracts. */
+    fun updateSymbols(context: Context, symbols: List<String>) {
+        appContext = context.applicationContext
+        val next = BybitStreamConfig.normalizeSymbols(symbols)
+        val previous = activeSymbols
+        if (next == previous) return
+        activeSymbols = next
+        val removed = previous.filterNot { next.contains(it) }
+        val added = next.filterNot { previous.contains(it) }
+        if (running.get() && connected) {
+            val current = socket
+            if (current != null) {
+                val unsubscribeOk = removed.isEmpty() || current.send(
+                    JSONObject().put("op", "unsubscribe")
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed).forEach { args.put(it) } })
+                        .toString()
+                )
+                val subscribeOk = added.isEmpty() || current.send(
+                    JSONObject().put("op", "subscribe")
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added).forEach { args.put(it) } })
+                        .toString()
+                )
+                if (!unsubscribeOk || !subscribeOk) {
+                    connected = false
+                    current.close(1011, "subscription update failed")
+                } else {
+                    setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
+                }
+            }
+        }
+        removed.forEach { symbol ->
+            books.remove(symbol)
+            cvd.remove(symbol)
+            lastTradeAt.remove(symbol)
+            lastPrice.remove(symbol)
+            lastTicker.remove(symbol)
+            liquidations.remove(symbol)
+        }
+    }
+
+    fun activeSymbols(): List<String> = activeSymbols
+
     fun stop() {
         running.set(false)
+        connected = false
         heartbeat?.cancel(false); heartbeat = null
         reconnect?.cancel(false); reconnect = null
         socket?.close(1000, "service stopped")
@@ -60,10 +105,15 @@ object BybitPublicStream {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
                 reconnectAttempt = 0
-                setStatus("WebSocket подключён • ожидаем подтверждение подписки")
+                connected = true
+                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
                 val args = JSONArray()
-                BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).forEach { args.put(it) }
-                webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())
+                BybitStreamConfig.topics(activeSymbols).forEach { args.put(it) }
+                if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
+                    connected = false
+                    webSocket.close(1011, "initial subscription send failed")
+                    return
+                }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
                     if (running.get()) webSocket.send(JSONObject().put("op", "ping").toString())
@@ -76,11 +126,13 @@ object BybitPublicStream {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                connected = false
                 heartbeat?.cancel(false)
                 if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
             }
 
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
+                connected = false
                 heartbeat?.cancel(false)
                 Log.w(TAG, "WebSocket failure", error)
                 if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
@@ -99,7 +151,7 @@ object BybitPublicStream {
 
     private fun handleMessage(root: JSONObject) {
         if (root.optString("op") == "subscribe") {
-            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${BybitStreamConfig.SYMBOLS.size} контрактов")
+            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} контрактов")
             else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
             return
         }
