@@ -126,7 +126,8 @@ data class MarketCandle(
     val close: Double,
     val volume: Double,
     val turnover: Double,
-    val confirmed: Boolean
+    val confirmed: Boolean,
+    val updatedAtMs: Long = endTimeMs
 )
 
 data class CandleSeriesSnapshot(
@@ -151,7 +152,7 @@ class MarketCandleStore(
     @Synchronized
     fun upsert(candle: MarketCandle, nowMs: Long): Boolean {
         if (candle.startTimeMs <= 0L || candle.endTimeMs < candle.startTimeMs ||
-            candle.startTimeMs > nowMs + intervalMs ||
+            candle.startTimeMs > nowMs + intervalMs || candle.updatedAtMs <= 0L || candle.updatedAtMs > nowMs + 2_000L ||
             !listOf(candle.open, candle.high, candle.low, candle.close, candle.volume, candle.turnover).all { it.isFinite() } ||
             candle.open <= 0.0 || candle.high <= 0.0 || candle.low <= 0.0 || candle.close <= 0.0 ||
             candle.volume < 0.0 || candle.turnover < 0.0 ||
@@ -170,7 +171,7 @@ class MarketCandleStore(
         if (candles.isEmpty()) return null
         val values = candles.values.toList()
         val latest = values.last()
-        val age = nowMs - latest.endTimeMs
+        val age = nowMs - latest.updatedAtMs
         val hasGap = values.zipWithNext().any { (a, b) -> b.startTimeMs - a.startTimeMs != intervalMs }
         return CandleSeriesSnapshot(
             candles = values,
