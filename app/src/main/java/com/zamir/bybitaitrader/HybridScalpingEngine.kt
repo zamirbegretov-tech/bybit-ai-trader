@@ -44,6 +44,8 @@ object HybridScalpingEngine {
             "/v5/market/kline?category=linear&symbol=$symbol&interval=5&limit=80"
         ), "list")
         if (kl.length() < 35) return null
+        val latestOpen = kl.optJSONArray(0)?.optString(0)?.toLongOrNull() ?: return null
+        if (!MarketDataFreshness.isFresh(latestOpen, System.currentTimeMillis(), 5L * 60L * 1000L)) return null
         val closes = mutableListOf<Double>()
         val highs = mutableListOf<Double>()
         val lows = mutableListOf<Double>()
