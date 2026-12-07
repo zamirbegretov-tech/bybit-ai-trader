@@ -479,6 +479,7 @@ class MainActivity : Activity() {
         val updated = prefs.getLong("liveMarketUpdatedAt", 0L)
         if (updated <= 0L || now < updated || now - updated > 15_000L) return "НЕТ СВЕЖИХ ДАННЫХ • соединение не подтверждено или поток устарел."
         val data = try { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val tickerData = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
         val rows = mutableListOf<String>()
         val keys = data.keys()
         while (keys.hasNext()) {
@@ -490,8 +491,8 @@ class MainActivity : Activity() {
                     val age = now - event.optLong("time", 0L)
                     if (age !in 0..3_600_000L) continue
                     rows.add(symbol + " • сторона ордера " + event.optString("side") +
-                        " • объём " + event.optDouble("quantity") + " • цена " + event.optDouble("price") +
-                        " • сумма ≈ " + String.format(Locale.US, "$%.0f", event.optDouble("value")))
+                        " • объём " + event.optDouble("quantity") + " • цена банкротства " + event.optDouble("price") +
+                        " • номинал по этой цене ≈ " + String.format(Locale.US, "$%.0f", event.optDouble("value")))
                 }
                 continue
             }
@@ -508,7 +509,12 @@ class MainActivity : Activity() {
                         " • дисбаланс " + String.format(Locale.US, "%.1f%%", item.optDouble("imbalance") * 100.0) +
                         " • microprice " + item.optDouble("microprice"))
                 }
-                "liveTradeFlow" -> rows.add(symbol + " • CVD с начала сессии: " + String.format(Locale.US, "%.4f", item.optDouble("cvd")))
+                "liveTradeFlow" -> {
+                    val ticker = tickerData.optJSONObject(symbol) ?: org.json.JSONObject()
+                    rows.add(symbol + " • CVD с начала сессии: " + String.format(Locale.US, "%.4f", item.optDouble("cvd")) +
+                        " • OI: " + ticker.optString("openInterest", "—") +
+                        " • Funding: " + ticker.optString("fundingRate", "—"))
+                }
             }
         }
         val header = "LIVE • обновлено " + ((now - updated) / 1000L) + " сек. назад"
