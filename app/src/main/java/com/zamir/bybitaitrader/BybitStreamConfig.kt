@@ -9,6 +9,11 @@ object BybitStreamConfig {
     fun topics(symbols: List<String>): List<String> = symbols.distinct().flatMap { symbol ->
         listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "allLiquidation.$symbol")
     }
+    fun liquidatedPositionSide(exchangeSide: String): String? = when (exchangeSide) {
+        "Buy" -> "LONG"
+        "Sell" -> "SHORT"
+        else -> null
+    }
     fun reconnectDelayMs(attempt: Int): Long {
         val exponent = attempt.coerceIn(0, 5)
         return (1_000L shl exponent).coerceAtMost(MAX_RECONNECT_DELAY_MS)
