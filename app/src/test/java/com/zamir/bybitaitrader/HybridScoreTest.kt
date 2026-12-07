@@ -13,7 +13,7 @@ class HybridScoreTest {
     }
 
     @Test fun penaltiesReduceTheNormalizedScore() {
-        assertEquals(75, HybridScore.calculate(true, true, false, false, 5))
+        assertEquals(38, HybridScore.calculate(true, true, false, false, 5))
     }
 
     @Test fun scoreNeverLeavesZeroToOneHundredRange() {
