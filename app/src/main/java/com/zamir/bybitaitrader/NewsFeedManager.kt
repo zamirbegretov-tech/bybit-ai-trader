@@ -125,6 +125,20 @@ object NewsFeedManager {
             .putLong("newsUpdated", System.currentTimeMillis()).apply()
         return score to cards.length()
     }
+
+    /** Returns only the news score explicitly tagged to this asset; stale feeds are neutral. */
+    fun scoreForAsset(context: Context, symbol: String, maxAgeMs: Long = 60 * 60 * 1000L): Int {
+        val prefs = context.getSharedPreferences("paper", 0)
+        val updatedAt = prefs.getLong("newsUpdated", 0L)
+        if (updatedAt <= 0L || System.currentTimeMillis() - updatedAt > maxAgeMs) return 0
+        val asset = symbol.uppercase(Locale.ROOT)
+            .removeSuffix("USDT").removeSuffix("USDC").removeSuffix("USD")
+        if (asset.isBlank()) return 0
+        val scores = try { JSONObject(prefs.getString("newsAssetScores", "{}") ?: "{}") }
+            catch (_: Exception) { JSONObject() }
+        return scores.optJSONObject(asset)?.optInt("score", 0)?.coerceIn(-8, 8) ?: 0
+    }
+
     fun summary(context: Context): String {
         val prefs = context.getSharedPreferences("paper", 0)
         val cards = JSONArray(prefs.getString("newsCards", "[]") ?: "[]")
