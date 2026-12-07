@@ -172,6 +172,7 @@ object BybitPublicStream {
         val previous = lastTicker[symbol] ?: JSONObject()
         val keys = data.keys()
         while (keys.hasNext()) { val key = keys.next(); previous.put(key, data.opt(key)) }
+        previous.put("_receivedAt", timestamp)
         lastTicker[symbol] = previous
         previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let { lastPrice[symbol] = it }
         lastTradeAt.putIfAbsent(symbol, timestamp)
