@@ -410,7 +410,7 @@ class MainActivity : Activity() {
             "AI-трейдер" -> showAi()
             "Гибридный скальпинг" -> showHybrid()
             "Сканер" -> showScanner()
-            "Gudina" -> showGudina()
+            "Лонги у дна" -> showGudina()
             "Новости" -> showNews()
             "История" -> showHistory()
             "Журнал решений AI" -> showDecisions()
@@ -463,7 +463,7 @@ class MainActivity : Activity() {
         menuItem("✦", "AI-трейдер", "Автоматические виртуальные сделки и стратегии", "AI-трейдер", green)
         menuItem("⚡", "Гибридный скальпинг", "Импульс, откат, стакан и фильтр ловушек • демо", "Гибридный скальпинг", green)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
-        menuItem("◉", "Gudina", "Поиск монет у возможного дна и сильных движений • только аналитика", "Gudina", green)
+        menuItem("◉", "Лонги у дна", "Поиск монет у возможного дна и сильных движений • только аналитика", "Лонги у дна", green)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
         menuItem("◎", "Журнал решений AI", "Почему выбран LONG, SHORT или ожидание • графики и аргументы", "Журнал решений AI", blue)
@@ -753,10 +753,10 @@ class MainActivity : Activity() {
 
     private fun refreshGudina() {
         if (!gudinaInProgress.compareAndSet(false, true)) {
-            status.text = "Gudina: сканирование уже выполняется…"
+            status.text = "Лонги у дна: сканирование уже выполняется…"
             return
         }
-        status.text = "Gudina: анализирую Binance и Bybit…"
+        status.text = "Лонги у дна: анализирую Binance и Bybit…"
         executor.execute {
             val result = GudinaRadar.scan()
             getSharedPreferences("paper", 0).edit()
@@ -765,9 +765,9 @@ class MainActivity : Activity() {
             runOnUiThread {
                 gudinaInProgress.set(false)
                 val error = result.optString("error")
-                status.text = if (error.isNotBlank()) "Gudina: $error"
-                    else "Gudina: проверено ${result.optInt("analyzed")} монет"
-                if (currentTab == "Gudina" && !isFinishing && !isDestroyed) showTab("Gudina")
+                status.text = if (error.isNotBlank()) "Лонги у дна: $error"
+                    else "Лонги у дна: проверено ${result.optInt("analyzed")} монет"
+                if (currentTab == "Лонги у дна" && !isFinishing && !isDestroyed) showTab("Лонги у дна")
             }
         }
     }
@@ -785,14 +785,14 @@ class MainActivity : Activity() {
     }
 
     private fun showGudina() {
-        section("GUDINA", "Независимый радар • без открытия сделок и без управления позициями")
+        section("ЛОНГИ У ДНА", "Независимый радар • без открытия сделок и без управления позициями")
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
         val data = try {
             org.json.JSONObject(getSharedPreferences("paper", 0).getString("gudinaData", "{}") ?: "{}")
         } catch (_: Exception) { org.json.JSONObject() }
         val scannedAt = data.optLong("scannedAt", 0L)
         if (scannedAt <= 0L) {
-            card("ОЖИДАЕМ ПЕРВОЕ СКАНИРОВАНИЕ", bodyText("Нажми «Сканировать». Gudina проверит ликвидные USDT-монеты, присутствующие на Binance Spot и Bybit Linear, затем отберёт резкие падения и сильные движения вверх."))
+            card("ОЖИДАЕМ ПЕРВОЕ СКАНИРОВАНИЕ", bodyText("Нажми «Сканировать». «Лонги у дна» проверит ликвидные USDT-монеты, присутствующие на Binance Spot и Bybit Linear, затем отберёт резкие падения и сильные движения вверх."))
         } else {
             card("РЕЗУЛЬТАТ СКАНИРОВАНИЯ", bodyText(
                 "Кандидатов в выборке: ${data.optInt("universeSize")} • разобрано: ${data.optInt("analyzed")}\n" +
@@ -803,7 +803,7 @@ class MainActivity : Activity() {
         if (error.isNotBlank()) card("ПРЕДУПРЕЖДЕНИЕ", bodyText(error + "\nЕсли Binance недоступен в сети, повтори сканирование позже."), red)
         val candidates = data.optJSONArray("candidates") ?: org.json.JSONArray()
         if (candidates.length() == 0 && scannedAt > 0L && error.isBlank()) {
-            card("ПОКА НЕТ ПОДХОДЯЩИХ КАНДИДАТОВ", bodyText("Это нормально: Gudina не будет придумывать сигналы, если данные неполные или фильтры не нашли подходящих монет."))
+            card("ПОКА НЕТ ПОДХОДЯЩИХ КАНДИДАТОВ", bodyText("Это нормально: «Лонги у дна» не будет придумывать сигналы, если данные неполные или фильтры не нашли подходящих монет."))
         }
         val groups = listOf(
             Triple("СИЛЬНЫЕ СИГНАЛЫ", "STRONG", green),
@@ -875,9 +875,9 @@ class MainActivity : Activity() {
             "Спред: ${"%.3f".format(Locale.US, item.optDouble("spreadPct"))}%"
         ))
         card("ВАЖНО", bodyText(
-            "Снижение открытого интереса может указывать на закрытие плечевых позиций, но само по себе не доказывает ликвидацию LONG. Публичный поток не показывает все позиции рынка. Gudina не отправляет ордера и не подключается к приватному API."
+            "Снижение открытого интереса может указывать на закрытие плечевых позиций, но само по себе не доказывает ликвидацию LONG. Публичный поток не показывает все позиции рынка. «Лонги у дна» не отправляет ордера и не подключается к приватному API."
         ), red)
-        content.addView(action("‹  НАЗАД К GUDINA") { showTab("Gudina") })
+        content.addView(action("‹  НАЗАД К СПИСКУ") { showTab("Лонги у дна") })
     }
 
     private fun showNews() {
