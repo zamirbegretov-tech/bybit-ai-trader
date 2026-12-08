@@ -5,7 +5,7 @@ package com.zamir.bybitaitrader
  * These values apply to virtual positions only.
  */
 object DemoTradeConfig {
-    const val TAKE_PROFIT_PERCENT = 3.0
+    const val TAKE_PROFIT_PERCENT = 1.7
     const val STOP_LOSS_PERCENT = 2.0
     const val RISK_PER_TRADE = 0.0025
 

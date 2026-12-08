@@ -17,5 +17,5 @@
 
 ## Safety
 - Demo-only; no live order placement.
-- Preserve TP 3%, SL 2%, and 0.25% virtual-equity risk per trade.
+- Preserve TP 1.7%, SL 2%, and 0.25% virtual-equity risk per trade.
 - No new feature may alter entry decisions in Phase 4A.
