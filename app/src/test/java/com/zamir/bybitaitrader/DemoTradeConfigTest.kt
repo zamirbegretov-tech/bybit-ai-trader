@@ -5,9 +5,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DemoTradeConfigTest {
-    @Test fun defaultTargetsAreThreePercentForBothDirections() {
-        assertEquals(103.0, DemoTradeConfig.takeProfitPrice(100.0, "LONG"), 1e-9)
-        assertEquals(97.0, DemoTradeConfig.takeProfitPrice(100.0, "SHORT"), 1e-9)
+    @Test fun defaultTargetsAreOnePointSevenPercentForBothDirections() {
+        assertEquals(101.7, DemoTradeConfig.takeProfitPrice(100.0, "LONG"), 1e-9)
+        assertEquals(98.3, DemoTradeConfig.takeProfitPrice(100.0, "SHORT"), 1e-9)
     }
 
     @Test fun stopLossIsTwoPercentForBothDirections() {
