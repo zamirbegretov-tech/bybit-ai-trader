@@ -1,6 +1,7 @@
 # Bybit Demo Trader — research prototype 0.3
 
 ## Implemented
+- «ЛонгиУДНО» read-only radar (Android 0.10.6): cross-checks liquid Binance Spot USDT pairs against Bybit Linear public data, screens sharp declines and strong upward moves, and assigns the three Russian statuses «Наблюдаем», «Разворот подтверждается», and «Сильный сигнал». Detail cards explain the evidence, freshness-dependent confirmation/invalidation levels, and +10/+30/+50 scenario price levels. It never places orders or connects to private account endpoints.
 - Reads Bybit V5 linear tickers and filters active-looking USDT perpetuals by 24h turnover (currently >= $1M).
 - Concurrent 15m candle analysis with EMA 9/21, RSI 14 and ATR 14.
 - New Listing Radar checks Bybit spot and linear instrument metadata for USDT listings launched in the last 30 days.
@@ -23,6 +24,8 @@
 - No live Bybit master-trader leaderboard/copy-trade feed is connected. Bybit's public V5 market API documents market data, but the leaderboard/open-position data needs a verified supported source. Third-party leaderboard aggregators may require their own API key and usage limits. Do not treat leaderboard ROI alone as proof of skill.
 - No automatic copying of other traders, no live orders, and no exchange API keys.
 - No guaranteed 24/7 execution. Android may defer background jobs; continuous operation needs a secured server process.
+
+«ЛонгиУДНО» limitation: a negative funding rate or falling open interest is only contextual evidence; public data cannot establish that all long positions were liquidated or identify the exact market-wide liquidation wall. The +10/+30/+50 levels are arithmetic scenarios from the current quote, not probability forecasts or promised returns.
 
 ## Important limitations
 This is a demo research prototype, not proof of profitability. RSS keyword scoring can misread context. The backtest is simplified and can be optimistic: it does not fully model spread, funding, variable fees, liquidation, order-book depth, intrabar stop/target ordering or realistic fills. Historical strategy ranking can overfit and must be validated out-of-sample before being trusted. All trading stays virtual.
