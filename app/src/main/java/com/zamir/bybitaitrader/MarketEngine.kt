@@ -35,7 +35,7 @@ object MarketEngine {
      c.readTimeout=16000
      c.requestMethod="GET"
      c.instanceFollowRedirects=true
-     c.setRequestProperty("User-Agent","BybitAITrader/0.9.6 Android")
+     c.setRequestProperty("User-Agent","BybitAITrader/0.10.4 Android")
      c.setRequestProperty("Accept","application/json")
      c.setRequestProperty("Cache-Control","no-cache")
      val code=c.responseCode
