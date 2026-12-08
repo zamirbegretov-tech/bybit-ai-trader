@@ -1,9 +1,6 @@
 package com.zamir.bybitaitrader
 
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 data class RestOrderBookSnapshot(
     val symbol: String,
@@ -16,24 +13,15 @@ data class RestOrderBookSnapshot(
 
 /** Public Bybit V5 REST snapshot bootstrap. No credentials or private endpoints. */
 internal object BybitRestOrderBookRecovery {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
-        .build()
-
     fun fetch(symbol: String): RestOrderBookSnapshot? {
         if (!symbol.matches(Regex("[A-Z0-9]{2,20}USDT"))) return null
-        val request = Request.Builder()
-            .url("https://api.bybit.com/v5/market/orderbook?category=linear&symbol=$symbol&limit=50")
-            .get()
-            .build()
+        // Share the scanner's public REST transport and global-host failover.
+        // Do not pin order-book recovery to api.bybit.com only.
         return try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val body = response.body?.string() ?: return null
-                parse(body, symbol, System.currentTimeMillis())
-            }
+            val body = MarketEngine.getPublicApiJson(
+                "/v5/market/orderbook?category=linear&symbol=$symbol&limit=50"
+            ).toString()
+            parse(body, symbol, System.currentTimeMillis())
         } catch (_: Exception) {
             null
         }

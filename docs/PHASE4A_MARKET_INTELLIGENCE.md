@@ -19,3 +19,9 @@
 - Demo-only; no live order placement.
 - Preserve TP 1.7%, SL 2%, and 0.25% virtual-equity risk per trade.
 - No new feature may alter entry decisions in Phase 4A.
+
+
+## Global REST endpoint failover
+- Market scanner and REST order-book recovery use the same public API transport.
+- Order-book recovery must not call api.bybit.com directly; it uses the shared failover across Bybit's documented global hosts.
+- Account-specific regional endpoints are not guessed from the phone's current IP or VPN location.
