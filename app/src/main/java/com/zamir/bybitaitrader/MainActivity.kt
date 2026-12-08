@@ -812,7 +812,7 @@ class MainActivity : Activity() {
         )
         for ((title, statusKey, tint) in groups) {
             val matches = (0 until candidates.length()).mapNotNull { candidates.optJSONObject(it) }
-                .filter { it.optString("status") == statusKey }
+                .filter { it.optString("status") == statusKey && (statusKey != "OBSERVE" || it.optString("kind") != "MOMENTUM_UP") }
             if (matches.isNotEmpty()) section(title)
             matches.forEach { item ->
                 val symbol = item.optString("symbol")
