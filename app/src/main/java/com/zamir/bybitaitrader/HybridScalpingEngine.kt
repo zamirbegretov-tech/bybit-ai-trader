@@ -59,6 +59,25 @@ object HybridScalpingEngine {
         val slow = ema(closes, 21)
         val momentumPct = (price / closes[closes.size - 4] - 1.0) * 100.0
         val currentRsi = rsi(closes)
+
+        // Higher-timeframe confirmation: ignore the newest potentially unfinished 15m candle.
+        val htf = rows(MarketEngine.getPublicApiJson(
+            "/v5/market/kline?category=linear&symbol=$symbol&interval=15&limit=80"
+        ), "list")
+        if (htf.length() < 36) return null
+        val latestClosed15m = htf.optJSONArray(1)?.optString(0)?.toLongOrNull() ?: return null
+        if (!MarketDataFreshness.isFresh(latestClosed15m, System.currentTimeMillis(), 30L * 60L * 1000L)) return null
+        val htfCloses = mutableListOf<Double>()
+        for (i in htf.length() - 1 downTo 1) {
+            val row = htf.optJSONArray(i) ?: continue
+            htfCloses.add(n(row, 4))
+        }
+        if (htfCloses.size < 35 || htfCloses.any { it <= 0.0 }) return null
+        val htfFast = ema(htfCloses, 9)
+        val htfSlow = ema(htfCloses, 21)
+        val htfBull = htfFast > htfSlow && htfCloses.last() >= htfSlow
+        val htfBear = htfFast < htfSlow && htfCloses.last() <= htfSlow
+
         val atr = (1 until highs.size).map { i ->
             max(highs[i] - lows[i], max(abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])))
         }.takeLast(14).average().coerceAtLeast(price * 0.001)
@@ -142,16 +161,31 @@ object HybridScalpingEngine {
         // Independent directional scores: no synthetic +20 baseline.
         val longScore = HybridScore.calculate(bull, impulseLong, pullbackLong, longFlow, trapPenalty)
         val shortScore = HybridScore.calculate(bear, impulseShort, pullbackShort, shortFlow, trapPenalty)
-        val side = when {
-            spreadPct > 0.12 -> "WAIT"
+        val proposedSide = when {
             longScore >= 65 && longScore >= shortScore + 5 -> "LONG"
             shortScore >= 65 && shortScore >= longScore + 5 -> "SHORT"
             else -> "WAIT"
         }
+        // A score alone cannot open a trade: both timeframes, pullback and live flow must agree.
+        val gate = InstitutionalEntryGate.evaluate(
+            InstitutionalGateInput(
+                side = proposedSide,
+                trend5mAligned = if (proposedSide == "LONG") bull else if (proposedSide == "SHORT") bear else false,
+                trend15mAligned = if (proposedSide == "LONG") htfBull else if (proposedSide == "SHORT") htfBear else false,
+                pullbackConfirmed = if (proposedSide == "LONG") pullbackLong else if (proposedSide == "SHORT") pullbackShort else false,
+                bookImbalance = bookImbalance,
+                tradeImbalance = tradeImbalance,
+                spreadPct = spreadPct,
+                rsi = currentRsi,
+                trapPenalty = trapPenalty,
+                marketDataFresh = true
+            )
+        )
+        val side = if (gate.approved) proposedSide else "WAIT"
         val score = max(longScore, shortScore)
         val reason = "5m гибрид • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
             "откат $pullbackScore/20 • стакан/сделки $flowScore/25 (дисбаланс ${"%.2f".format(Locale.US, bookImbalance)}/${"%.2f".format(Locale.US, tradeImbalance)}) • " +
-            "фильтр ловушек −$trapPenalty • спред ${"%.3f".format(Locale.US, spreadPct)}% • OI ${"%.2f".format(Locale.US, oiChangePct)}% • funding ${"%.5f".format(Locale.US, funding)}"
+            "фильтр ловушек −$trapPenalty • спред ${"%.3f".format(Locale.US, spreadPct)}% • OI ${"%.2f".format(Locale.US, oiChangePct)}% • funding ${"%.5f".format(Locale.US, funding)} • ${gate.reason}"
         HybridDecision(symbol, price, side, score, currentRsi, atr, closes,
             impulseScore, pullbackScore, flowScore, trapPenalty, spreadPct, reason)
     } catch (_: Exception) {
