@@ -861,15 +861,15 @@ class MainActivity : Activity() {
     private fun showRisk() {
         section("Риск-контроль", "Защита виртуального капитала")
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        val tpPercent = prefs.getFloat("tpPercent", 3f)
+        val tpPercent = prefs.getFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
         card("ТЕКУЩИЙ СЧЁТ", account)
         card("TAKE PROFIT", bodyText(
-            "Цель прибыли по движению цены: ${"%.0f".format(Locale.US, tpPercent)}%. " +
+            "Цель прибыли по движению цены: ${"%.1f".format(Locale.US, tpPercent)}%. " +
             "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
             "Настройка применяется к открытым и новым демо-сделкам."
         ), green)
-        content.addView(action(if (tpPercent == 3f) "✓ TAKE PROFIT 3% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 3%") {
-            setTakeProfitPercent(3f)
+        content.addView(action(if (kotlin.math.abs(tpPercent - 1.7f) < 0.001f) "✓ TAKE PROFIT 1,7% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 1,7%") {
+            setTakeProfitPercent(1.7f)
         })
         card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
         card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
@@ -893,14 +893,14 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Не удалось обновить цели открытых позиций: ${e.message}", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "Take Profit установлен: ${"%.0f".format(Locale.US, percent)}%", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Take Profit установлен: ${"%.1f".format(Locale.US, percent)}%", Toast.LENGTH_SHORT).show()
         showRisk()
         renderContent()
     }
 
     private fun migrateRiskProfile() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        if (prefs.getInt("riskProfileVersion", 0) >= 1) return
+        if (prefs.getInt("riskProfileVersion", 0) >= 2) return
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -909,11 +909,12 @@ class MainActivity : Activity() {
                 if (entry <= 0.0) continue
                 val isLong = pos.optString("side") == "LONG"
                 pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
+                pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
                 pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
             }
             prefs.edit()
-                .putFloat("tpPercent", 3f)
-                .putInt("riskProfileVersion", 1)
+                .putFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
+                .putInt("riskProfileVersion", 2)
                 .putString("positions", positions.toString())
                 .apply()
         } catch (e: Exception) {
