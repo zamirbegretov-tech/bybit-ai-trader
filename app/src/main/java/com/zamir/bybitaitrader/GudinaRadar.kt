@@ -215,12 +215,7 @@ object GudinaRadar {
         if (spreadPct > 0.15) { score -= 15; reasons.add("Широкий спред снижает качество сигнала") }
         score = score.coerceIn(0, 100)
 
-        val status = when {
-            falling && score >= 70 && reclaim && recovering15m &&
-                (bookImbalance >= 0.08 || tradeImbalance >= 0.08) && spreadPct <= 0.15 -> "STRONG"
-            falling && score >= 45 && reclaim -> "CONFIRMING"
-            else -> "OBSERVE"
-        }
+        val status = classifyStatus(falling, score, reclaim, recovering15m, bookImbalance, tradeImbalance, spreadPct)
         val kind = when {
             falling -> "BOTTOM"
             rising -> "MOMENTUM_UP"
@@ -257,6 +252,21 @@ object GudinaRadar {
             .put("closes", JSONArray(closes.takeLast(48)))
             .put("scannedAt", System.currentTimeMillis())
             .put("sources", "Binance Spot + Bybit Linear public market data")
+    }
+
+    fun classifyStatus(
+        falling: Boolean,
+        score: Int,
+        reclaim: Boolean,
+        recovering15m: Boolean,
+        bookImbalance: Double,
+        tradeImbalance: Double,
+        spreadPct: Double
+    ): String = when {
+        falling && score >= 70 && reclaim && recovering15m &&
+            (bookImbalance >= 0.08 || tradeImbalance >= 0.08) && spreadPct <= 0.15 -> "STRONG"
+        falling && score >= 45 && reclaim -> "CONFIRMING"
+        else -> "OBSERVE"
     }
 
     fun scan(): JSONObject {
