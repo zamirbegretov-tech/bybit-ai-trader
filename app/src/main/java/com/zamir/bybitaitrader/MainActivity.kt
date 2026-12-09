@@ -1000,11 +1000,11 @@ class MainActivity : Activity() {
             "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
             "Настройка применяется к открытым и новым демо-сделкам."
         ), green)
-        content.addView(action(if (kotlin.math.abs(tpPercent - 1.7f) < 0.001f) "✓ TAKE PROFIT 1,7% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 1,7%") {
-            setTakeProfitPercent(1.7f)
+        content.addView(action(if (kotlin.math.abs(tpPercent - 2.0f) < 0.001f) "✓ TAKE PROFIT 2% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 2%") {
+            setTakeProfitPercent(2.0f)
         })
-        card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
-        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("STOP LOSS", bodyText("Фиксированный стоп: 5% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 5% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Только деморежим. Реальные ордера на биржу не отправляются. Контроль TP/SL происходит при обновлении рыночных данных; при резком движении и задержке сети фактическая виртуальная цена выхода может отличаться от уровня стопа или цели."))
     }
@@ -1032,7 +1032,7 @@ class MainActivity : Activity() {
 
     private fun migrateRiskProfile() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        if (prefs.getInt("riskProfileVersion", 0) >= 2) return
+        if (prefs.getInt("riskProfileVersion", 0) >= 3) return
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -1046,7 +1046,7 @@ class MainActivity : Activity() {
             }
             prefs.edit()
                 .putFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
-                .putInt("riskProfileVersion", 2)
+                .putInt("riskProfileVersion", 3)
                 .putString("positions", positions.toString())
                 .apply()
         } catch (e: Exception) {
