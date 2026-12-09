@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var decisions: TextView
     private var currentTab = "Обзор"
     private val scanInProgress = AtomicBoolean(false)
+    private val gudinaInProgress = AtomicBoolean(false)
 
     private val bg = Color.rgb(10, 14, 22)
     private val panel = Color.rgb(20, 27, 39)
@@ -409,6 +410,7 @@ class MainActivity : Activity() {
             "AI-трейдер" -> showAi()
             "Гибридный скальпинг" -> showHybrid()
             "Сканер" -> showScanner()
+            "ЛонгиУДНО" -> showGudina()
             "Новости" -> showNews()
             "История" -> showHistory()
             "Журнал решений AI" -> showDecisions()
@@ -461,6 +463,7 @@ class MainActivity : Activity() {
         menuItem("✦", "AI-трейдер", "Автоматические виртуальные сделки и стратегии", "AI-трейдер", green)
         menuItem("⚡", "Гибридный скальпинг", "Импульс, откат, стакан и фильтр ловушек • демо", "Гибридный скальпинг", green)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
+        menuItem("◉", "ЛонгиУДНО", "Поиск монет у возможного дна и сильных движений • только аналитика", "ЛонгиУДНО", green)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
         menuItem("◎", "Журнал решений AI", "Почему выбран LONG, SHORT или ожидание • графики и аргументы", "Журнал решений AI", blue)
@@ -748,6 +751,135 @@ class MainActivity : Activity() {
         card("ПРАВИЛА РАДАРА", bodyText("Отслеживаются листинги за 30 дней и движения от 20% за 24 часа или диапазон от 30%, при обороте от 2 млн USDT. Сигнал не означает, что нужно немедленно входить в сделку."))
     }
 
+    private fun refreshGudina() {
+        if (!gudinaInProgress.compareAndSet(false, true)) {
+            status.text = "ЛонгиУДНО: сканирование уже выполняется…"
+            return
+        }
+        status.text = "ЛонгиУДНО: анализирую Binance и Bybit…"
+        executor.execute {
+            val result = GudinaRadar.scan()
+            getSharedPreferences("paper", 0).edit()
+                .putString("gudinaData", result.toString())
+                .apply()
+            runOnUiThread {
+                gudinaInProgress.set(false)
+                val error = result.optString("error")
+                status.text = if (error.isNotBlank()) "ЛонгиУДНО: $error"
+                    else "ЛонгиУДНО: проверено ${result.optInt("analyzed")} монет"
+                if (currentTab == "ЛонгиУДНО" && !isFinishing && !isDestroyed) showTab("ЛонгиУДНО")
+            }
+        }
+    }
+
+    private fun gudinaStatusLabel(status: String): String = when (status) {
+        "STRONG" -> "СИЛЬНЫЙ СИГНАЛ"
+        "CONFIRMING" -> "РАЗВОРОТ ПОДТВЕРЖДАЕТСЯ"
+        else -> "НАБЛЮДАЕМ"
+    }
+
+    private fun gudinaKindLabel(kind: String): String = when (kind) {
+        "BOTTOM" -> "Возможное дно после снижения"
+        "MOMENTUM_UP" -> "Сильное движение вверх"
+        else -> "Повышенная волатильность"
+    }
+
+    private fun showGudina() {
+        section("ЛОНГИ У ДНА", "Независимый радар • без открытия сделок и без управления позициями")
+        content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
+        val data = try {
+            org.json.JSONObject(getSharedPreferences("paper", 0).getString("gudinaData", "{}") ?: "{}")
+        } catch (_: Exception) { org.json.JSONObject() }
+        val scannedAt = data.optLong("scannedAt", 0L)
+        if (scannedAt <= 0L) {
+            card("ОЖИДАЕМ ПЕРВОЕ СКАНИРОВАНИЕ", bodyText("Нажми «Сканировать». «ЛонгиУДНО» проверит ликвидные USDT-монеты, присутствующие на Binance Spot и Bybit Linear, затем отберёт резкие падения и сильные движения вверх."))
+        } else {
+            card("РЕЗУЛЬТАТ СКАНИРОВАНИЯ", bodyText(
+                "Кандидатов в выборке: ${data.optInt("universeSize")} • разобрано: ${data.optInt("analyzed")}\n" +
+                "Время: ${java.text.SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault()).format(java.util.Date(scannedAt))} • данные публичных рынков"
+            ), blue)
+        }
+        val error = data.optString("error")
+        if (error.isNotBlank()) card("ПРЕДУПРЕЖДЕНИЕ", bodyText(error + "\nЕсли Binance недоступен в сети, повтори сканирование позже."), red)
+        val candidates = data.optJSONArray("candidates") ?: org.json.JSONArray()
+        if (candidates.length() == 0 && scannedAt > 0L && error.isBlank()) {
+            card("ПОКА НЕТ ПОДХОДЯЩИХ КАНДИДАТОВ", bodyText("Это нормально: «ЛонгиУДНО» не будет придумывать сигналы, если данные неполные или фильтры не нашли подходящих монет."))
+        }
+        val groups = listOf(
+            Triple("СИЛЬНЫЕ СИГНАЛЫ", "STRONG", green),
+            Triple("РАЗВОРОТ ПОДТВЕРЖДАЕТСЯ", "CONFIRMING", blue),
+            Triple("НАБЛЮДАЕМ", "OBSERVE", muted)
+        )
+        for ((title, statusKey, tint) in groups) {
+            val matches = (0 until candidates.length()).mapNotNull { candidates.optJSONObject(it) }
+                .filter { it.optString("status") == statusKey && (statusKey != "OBSERVE" || it.optString("kind") != "MOMENTUM_UP") }
+            if (matches.isNotEmpty()) section(title)
+            matches.forEach { item ->
+                val symbol = item.optString("symbol")
+                val kind = gudinaKindLabel(item.optString("kind"))
+                val price = item.optDouble("price")
+                val change = item.optDouble("change24h")
+                val subtitle = "${"%.8f".format(Locale.US, price)} USDT • 24ч ${"%+.2f".format(Locale.US, change)}% • оценка ${item.optInt("score")}/100\n$kind • RSI ${"%.1f".format(Locale.US, item.optDouble("rsi"))}"
+                clickableCard(symbol + " • " + gudinaStatusLabel(statusKey), subtitle, tint) {
+                    showGudinaDetail(item)
+                }
+            }
+        }
+        val upward = (0 until candidates.length()).mapNotNull { candidates.optJSONObject(it) }
+            .filter { it.optString("kind") == "MOMENTUM_UP" }
+        if (upward.isNotEmpty()) {
+            section("СИЛЬНЫЕ ДВИЖЕНИЯ ВВЕРХ")
+            upward.forEach { item ->
+                val subtitle = "24ч ${"%+.2f".format(Locale.US, item.optDouble("change24h"))}% • объём x${"%.1f".format(Locale.US, item.optDouble("volumeRatio"))} • не догонять без нового сетапа"
+                clickableCard(item.optString("symbol") + " • ИМПУЛЬС", subtitle, green) { showGudinaDetail(item) }
+            }
+        }
+        card("КАК ЧИТАТЬ РАДАР", bodyText(
+            "«Наблюдаем» — только кандидат. «Разворот подтверждается» — появился откуп от локального минимума. «Сильный сигнал» — одновременно совпали структура 15m, поток покупок и приемлемый спред. Даже сильный сигнал не гарантирует рост."
+        ))
+    }
+
+    private fun showGudinaDetail(item: org.json.JSONObject) {
+        content.removeAllViews()
+        val symbol = item.optString("symbol", "Монета")
+        val status = gudinaStatusLabel(item.optString("status"))
+        section(symbol, status + " • " + gudinaKindLabel(item.optString("kind")))
+        val price = item.optDouble("price")
+        card("ТЕКУЩИЕ ДАННЫЕ", bodyText(
+            "Цена: ${"%.8f".format(Locale.US, price)} USDT\n" +
+            "Изменение: 1ч ${"%+.2f".format(Locale.US, item.optDouble("change1h"))}% • 4ч ${"%+.2f".format(Locale.US, item.optDouble("change4h"))}% • 24ч ${"%+.2f".format(Locale.US, item.optDouble("change24h"))}%\n" +
+            "Оценка доказательств: ${item.optInt("score")}/100 • RSI: ${"%.1f".format(Locale.US, item.optDouble("rsi"))}"
+        ), blue)
+        val closes = item.optJSONArray("closes") ?: org.json.JSONArray()
+        val chartValues = (0 until closes.length()).map { closes.optDouble(it) }.filter { it > 0.0 }
+        if (chartValues.size >= 2) card("ГРАФИК 5M • ЗАКРЫТЫЕ СВЕЧИ", priceChart(chartValues))
+        val reasons = item.optJSONArray("reasons") ?: org.json.JSONArray()
+        val reasonText = (0 until reasons.length()).map { "• " + reasons.optString(it) }.joinToString("\n")
+        card("ПОЧЕМУ МОНЕТА ПОПАЛА В РАДАР", bodyText(reasonText.ifBlank { "Недостаточно подтверждающих факторов." }))
+        card("ПЛАН НАБЛЮДЕНИЯ", bodyText(
+            "Условие подтверждения: закрепление выше ${"%.8f".format(Locale.US, item.optDouble("confirmationPrice"))} USDT.\n" +
+            "Уровень отмены текущего сценария: ниже ${"%.8f".format(Locale.US, item.optDouble("invalidationPrice"))} USDT.\n" +
+            "Это контрольные уровни для самостоятельного наблюдения, не готовая команда на вход."
+        ), green)
+        card("СЦЕНАРИИ ПОТЕНЦИАЛЬНОГО ДВИЖЕНИЯ", bodyText(
+            "От текущей цены, если рынок даст отдельное подтверждение:\n" +
+            "+10% → ${"%.8f".format(Locale.US, item.optDouble("target10"))} USDT\n" +
+            "+30% → ${"%.8f".format(Locale.US, item.optDouble("target30"))} USDT\n" +
+            "+50% → ${"%.8f".format(Locale.US, item.optDouble("target50"))} USDT\n" +
+            "Это сценарные ориентиры, а не прогноз вероятности и не обещание доходности."
+        ), blue)
+        card("ЛИКВИДНОСТЬ И ДЕРИВАТИВЫ", bodyText(
+            "Объём к среднему: x${"%.2f".format(Locale.US, item.optDouble("volumeRatio"))}\n" +
+            "Изменение OI: ${"%+.2f".format(Locale.US, item.optDouble("openInterestChange"))}% • funding: ${"%.5f".format(Locale.US, item.optDouble("funding"))}\n" +
+            "Дисбаланс стакана: ${"%+.2f".format(Locale.US, item.optDouble("bookImbalance"))} • поток сделок: ${"%+.2f".format(Locale.US, item.optDouble("tradeImbalance"))}\n" +
+            "Спред: ${"%.3f".format(Locale.US, item.optDouble("spreadPct"))}%"
+        ))
+        card("ВАЖНО", bodyText(
+            "Снижение открытого интереса может указывать на закрытие плечевых позиций, но само по себе не доказывает ликвидацию LONG. Публичный поток не показывает все позиции рынка. «ЛонгиУДНО» не отправляет ордера и не подключается к приватному API."
+        ), red)
+        content.addView(action("‹  НАЗАД К СПИСКУ") { showTab("ЛонгиУДНО") })
+    }
+
     private fun showNews() {
         section("Новости рынка", "Отдельные карточки • заголовки и описания на русском языке")
         content.addView(action("↻  Обновить новости") {
@@ -868,11 +1000,11 @@ class MainActivity : Activity() {
             "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
             "Настройка применяется к открытым и новым демо-сделкам."
         ), green)
-        content.addView(action(if (kotlin.math.abs(tpPercent - 1.7f) < 0.001f) "✓ TAKE PROFIT 1,7% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 1,7%") {
-            setTakeProfitPercent(1.7f)
+        content.addView(action(if (kotlin.math.abs(tpPercent - 2.0f) < 0.001f) "✓ TAKE PROFIT 2% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 2%") {
+            setTakeProfitPercent(2.0f)
         })
-        card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
-        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
+        card("STOP LOSS", bodyText("Фиксированный стоп: 5% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 5% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Только деморежим. Реальные ордера на биржу не отправляются. Контроль TP/SL происходит при обновлении рыночных данных; при резком движении и задержке сети фактическая виртуальная цена выхода может отличаться от уровня стопа или цели."))
     }
@@ -900,7 +1032,7 @@ class MainActivity : Activity() {
 
     private fun migrateRiskProfile() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        if (prefs.getInt("riskProfileVersion", 0) >= 2) return
+        if (prefs.getInt("riskProfileVersion", 0) >= 3) return
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -914,7 +1046,7 @@ class MainActivity : Activity() {
             }
             prefs.edit()
                 .putFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
-                .putInt("riskProfileVersion", 2)
+                .putInt("riskProfileVersion", 3)
                 .putString("positions", positions.toString())
                 .apply()
         } catch (e: Exception) {
