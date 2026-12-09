@@ -6,10 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DemoRiskManagerTest {
-    @Test fun positionSizeRisksQuarterPercentOfEquityAtStop() {
-        val qty = DemoRiskManager.positionQty(1000.0, 100.0, 2.0)
-        assertEquals(1.25, qty, 1e-9)
-        assertEquals(2.5, qty * 2.0, 1e-9)
+    @Test fun positionSizeRisksQuarterPercentOfEquityAtFivePercentStop() {
+        val qty = DemoRiskManager.positionQty(1000.0, 100.0, 5.0)
+        assertEquals(0.5, qty, 1e-9)
+        assertEquals(2.5, qty * 5.0, 1e-9)
     }
 
     @Test fun positionSizeRespectsRemainingOneTimesExposureCap() {
