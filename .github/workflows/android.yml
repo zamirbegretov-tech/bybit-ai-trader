@@ -1,9 +1,9 @@
 name: Android debug build # CI for demo-only app
 on:
   push:
-    branches: [ "main", "institutional-ai-roadmap", "orderbook-rest-recovery", "phase4a-market-intelligence", "tp-1-7-percent", "fix-global-api-fallback", "institutional-entry-filter-0105", "bottom-long-radar-0106" ]
+    branches: [ "main", "institutional-ai-roadmap", "orderbook-rest-recovery", "phase4a-market-intelligence", "tp-1-7-percent", "fix-global-api-fallback", "institutional-entry-filter-0105", "bottom-long-radar-0106", "long-only-gudina-0108" ]
   pull_request:
-    branches: [ "main", "orderbook-rest-recovery", "phase4a-market-intelligence", "institutional-entry-filter-0105" ]
+    branches: [ "main", "orderbook-rest-recovery", "phase4a-market-intelligence", "institutional-entry-filter-0105", "bottom-long-radar-0106" ]
   workflow_dispatch:
 jobs:
   build:
