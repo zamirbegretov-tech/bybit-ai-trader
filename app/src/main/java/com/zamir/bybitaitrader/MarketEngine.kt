@@ -104,62 +104,23 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
  val hybridMetrics=org.json.JSONArray()
  hybridResults.sortedByDescending{it.score}.forEach{h->hybridMetrics.put(JSONObject().put("symbol",h.symbol).put("side",h.side).put("score",h.score).put("impulse",h.impulseScore).put("pullback",h.pullbackScore).put("flow",h.orderFlowScore).put("trapPenalty",h.trapPenalty).put("spread",h.spreadPct).put("price",h.price).put("reason",h.reason).put("closes",org.json.JSONArray().also{v->h.closes.takeLast(24).forEach{v.put(it)}}))}
  prefs.edit().putString("hybridReport",hybridReport).putString("hybridMetrics",hybridMetrics.toString()).putLong("hybridUpdated",System.currentTimeMillis()).apply()
- val (newsScore,newsCount)=NewsFeedManager.refresh(ctx);val (freshListings,abnormalMoves)=NewListingRadar.scan();val decisionLog=org.json.JSONArray(prefs.getString("decisionLog","[]"));for(s in data.sortedByDescending{it.score}.take(20)){val fast=ema(s.closes,9);val slow=ema(s.closes,21);val trend=if(fast>slow)"EMA 9 выше EMA 21 — восходящий уклон" else "EMA 9 ниже EMA 21 — нисходящий уклон";val momentum=when(s.side){"LONG"->"RSI ${"%.1f".format(Locale.US,s.rsi)} находится в диапазоне подтверждения LONG (48–68)";"SHORT"->"RSI ${"%.1f".format(Locale.US,s.rsi)} находится в диапазоне подтверждения SHORT (32–52)";else->"RSI не подтвердил условия входа"};val assetNewsScore=NewsFeedManager.scoreForAsset(ctx,s.symbol);val reason=when(s.side){"LONG"->"LONG: EMA9>EMA21 и RSI в диапазоне 45–70. $trend. $momentum.";"SHORT"->"SHORT: EMA9<EMA21 и RSI в диапазоне 30–55. $trend. $momentum.";else->"WAIT: EMA/RSI не дали разрешённого входа. $trend. $momentum."};val closes=org.json.JSONArray();s.closes.takeLast(24).forEach{closes.put(it)};decisionLog.put(JSONObject().put("time",System.currentTimeMillis()).put("symbol",s.symbol).put("side",s.side).put("price",s.price).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",fast).put("ema21",slow).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("reason",reason).put("closes",closes))};while(decisionLog.length()>100)decisionLog.remove(0);prefs.edit().putString("decisionLog",decisionLog.toString()).apply();val marketSnapshots=org.json.JSONArray();for(s in data){val closes=org.json.JSONArray();s.closes.takeLast(48).forEach{closes.put(it)};marketSnapshots.put(JSONObject().put("time",System.currentTimeMillis()).put("symbol",s.symbol).put("side",s.side).put("price",s.price).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",ema(s.closes,9)).put("ema21",ema(s.closes,21)).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("reason","EMA9/EMA21 + RSI14 + ATR14. "+s.side+"; score "+s.score).put("closes",closes))};while(marketSnapshots.length()>250)marketSnapshots.remove(0);prefs.edit().putString("marketSnapshots",marketSnapshots.toString()).apply();val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date());if(prefs.getString("day","")!=day)prefs.edit().putString("day",day).putFloat("daily",0f).putInt("trades",0).putInt("lossStreak",0).putLong("lastLossAt",0L).apply();var bal=prefs.getFloat("balance",1000f).toDouble()
- var daily=prefs.getFloat("daily",0f).toDouble()
- var trades=prefs.getInt("trades",0)
- val positions=org.json.JSONArray(prefs.getString("positions","[]"))
- // One-time migration from the previous single-position format.
- if(positions.length()==0){
-  val legacy=prefs.getString("pos","")?: ""
-  if(legacy.isNotBlank()) try{positions.put(JSONObject(legacy))}catch(_:Exception){}
- }
- val history=org.json.JSONArray(prefs.getString("history","[]"))
- var lossStreak=prefs.getInt("lossStreak",0)
- var lastLossAt=prefs.getLong("lastLossAt",0L)
- // Manage every open virtual position independently.
- for(i in positions.length()-1 downTo 0){
-  val p=positions.optJSONObject(i)
-  if(p==null){positions.remove(i);continue}
-  val s=data.firstOrNull{it.symbol==p.optString("sym")}?:continue
-  val long=p.optString("side")=="LONG"
-  val exit=if(long&&s.price<=p.optDouble("sl"))p.optDouble("sl") else if(long&&s.price>=p.optDouble("tp"))p.optDouble("tp") else if(!long&&s.price>=p.optDouble("sl"))p.optDouble("sl") else if(!long&&s.price<=p.optDouble("tp"))p.optDouble("tp") else 0.0
-  if(exit>0){
-   val qty=p.optDouble("qty")
-   val gross=if(long)(exit-p.optDouble("entry"))*qty else (p.optDouble("entry")-exit)*qty
-   val pnl=gross-(exit+p.optDouble("entry"))*qty*.0006
-   bal+=pnl;daily+=pnl
-   history.put(JSONObject().put("time",System.currentTimeMillis()).put("event","CLOSE").put("symbol",s.symbol).put("side",p.optString("side")).put("entry",p.optDouble("entry")).put("exit",exit).put("pnl",pnl).put("reason","SL/TP").put("qty",qty).put("sl",p.optDouble("sl")).put("tp",p.optDouble("tp")).put("score",p.optInt("score")).put("rsi",p.optDouble("rsi")).put("atr",p.optDouble("atr")).put("ema9",p.optDouble("ema9")).put("ema21",p.optDouble("ema21")).put("newsScore",p.optInt("newsScore")).put("closes",org.json.JSONArray().also{a->s.closes.takeLast(48).forEach{a.put(it)}}))
-   while(history.length()>100)history.remove(0)
-   if(pnl<0){lossStreak++;lastLossAt=System.currentTimeMillis()}else{lossStreak=0}
-   positions.remove(i)
-  }
- }
- // Fill available slots only with distinct, confirmed signals. No forced daily trade quota.
- if(DemoRiskManager.canOpen(bal,daily,trades,lossStreak,lastLossAt,System.currentTimeMillis(),positions.length())){
-  val entrySignals=if(hybridMode){
-   hybridResults.mapNotNull{h->data.firstOrNull{it.symbol==h.symbol}?.copy(price=h.price,rsi=h.rsi,atr=h.atr,side=h.side,score=h.score,closes=h.closes)}
-  }else data
-  val candidates=entrySignals.sortedByDescending{it.score}.filter{s->
-   s.side!="WAIT"&&s.score>=(if(hybridMode)65 else 58)&&s.atr>0&&
-   (NewsFeedManager.scoreForAsset(ctx,s.symbol) < 2 || s.side=="LONG")&&
-   (NewsFeedManager.scoreForAsset(ctx,s.symbol) > -2 || s.side=="SHORT")&&
-   (0 until positions.length()).none{positions.optJSONObject(it)?.optString("sym")==s.symbol}
-  }
-  for(s in candidates){
-   if(positions.length()>=3||trades>=10)break
-   if(!DemoRiskManager.canOpen(bal,daily,trades,lossStreak,lastLossAt,System.currentTimeMillis(),positions.length()))break
-   val d=DemoTradeConfig.stopDistance(s.price)
-   val existingNotional=(0 until positions.length()).sumOf{idx->val p=positions.optJSONObject(idx);(p?.optDouble("entry")?:0.0)*(p?.optDouble("qty")?:0.0)}
-   val qty=DemoRiskManager.positionQty(bal,s.price,d,existingNotional)
-   if(qty>0){
-    val p=JSONObject().put("sym",s.symbol).put("side",s.side).put("entry",s.price).put("sl",DemoTradeConfig.stopPrice(s.price,s.side)).put("tp",DemoTradeConfig.takeProfitPrice(s.price,s.side,prefs.getFloat("tpPercent",DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat()).toDouble())).put("qty",qty).put("openedAt",System.currentTimeMillis()).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",ema(s.closes,9)).put("ema21",ema(s.closes,21)).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("closes",org.json.JSONArray().also{a->s.closes.takeLast(48).forEach{a.put(it)}}).put("strategyMode",if(hybridMode)"hybrid" else "classic").put("reason",if(hybridMode) hybridBySymbol[s.symbol]?.reason ?: "Гибридный сигнал" else "EMA9/21 + RSI (расширенный диапазон) + ATR; score ${s.score}; asset news ${NewsFeedManager.scoreForAsset(ctx,s.symbol)}")
-    positions.put(p)
-    history.put(JSONObject().put("time",System.currentTimeMillis()).put("event","OPEN").put("symbol",s.symbol).put("side",s.side).put("entry",s.price).put("qty",qty).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",ema(s.closes,9)).put("ema21",ema(s.closes,21)).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("sl",p.optDouble("sl")).put("tp",p.optDouble("tp")).put("closes",p.optJSONArray("closes")?:org.json.JSONArray()).put("strategyMode",if(hybridMode)"hybrid" else "classic").put("reason",if(hybridMode) hybridBySymbol[s.symbol]?.reason ?: "Гибридный сигнал" else "EMA9/21 + RSI + ATR; asset news ${NewsFeedManager.scoreForAsset(ctx,s.symbol)}"))
-    while(history.length()>100)history.remove(0)
-    trades++
-   }
-  }
- }
- prefs.edit().putFloat("balance",bal.toFloat()).putFloat("daily",daily.toFloat()).putInt("trades",trades).putString("positions",positions.toString()).putString("pos","").putString("history",history.toString()).putInt("lossStreak",lossStreak).putLong("lastLossAt",lastLossAt).putString("day",day).putLong("updated",System.currentTimeMillis()).putInt("eligible",pairs.size).putInt("analyzed",data.size).putInt("newsScore",newsScore).putString("signals",data.sortedByDescending{it.score}.take(35).joinToString("\n\n"){"${it.symbol} • ${it.side} • ${it.score}/99 • RSI ${"%.1f".format(it.rsi)}"}).putString("news",NewsFeedManager.summary(ctx)).putString("newsCards",prefs.getString("newsCards","[]") ?: "[]").putString("newListings",freshListings).putString("abnormalMoves",abnormalMoves).putString("backtest",data.take(10).joinToString("\n"){"${it.symbol}:\n${StrategyLab.report(it.closes,ctx)}"}).putString("hybridReport",hybridReport).apply()
+ val (newsScore,newsCount)=NewsFeedManager.refresh(ctx);val (freshListings,abnormalMoves)=NewListingRadar.scan();val decisionLog=org.json.JSONArray(prefs.getString("decisionLog","[]"));for(s in data.sortedByDescending{it.score}.take(20)){val fast=ema(s.closes,9);val slow=ema(s.closes,21);val trend=if(fast>slow)"EMA 9 выше EMA 21 — восходящий уклон" else "EMA 9 ниже EMA 21 — нисходящий уклон";val momentum=when(s.side){"LONG"->"RSI ${"%.1f".format(Locale.US,s.rsi)} находится в диапазоне подтверждения LONG (48–68)";"SHORT"->"RSI ${"%.1f".format(Locale.US,s.rsi)} находится в диапазоне подтверждения SHORT (32–52)";else->"RSI не подтвердил условия входа"};val assetNewsScore=NewsFeedManager.scoreForAsset(ctx,s.symbol);val reason=when(s.side){"LONG"->"LONG: EMA9>EMA21 и RSI в диапазоне 45–70. $trend. $momentum.";"SHORT"->"SHORT: EMA9<EMA21 и RSI в диапазоне 30–55. $trend. $momentum.";else->"WAIT: EMA/RSI не дали разрешённого входа. $trend. $momentum."};val closes=org.json.JSONArray();s.closes.takeLast(24).forEach{closes.put(it)};decisionLog.put(JSONObject().put("time",System.currentTimeMillis()).put("symbol",s.symbol).put("side",s.side).put("price",s.price).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",fast).put("ema21",slow).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("reason",reason).put("closes",closes))};while(decisionLog.length()>100)decisionLog.remove(0);prefs.edit().putString("decisionLog",decisionLog.toString()).apply();val marketSnapshots=org.json.JSONArray();for(s in data){val closes=org.json.JSONArray();s.closes.takeLast(48).forEach{closes.put(it)};marketSnapshots.put(JSONObject().put("time",System.currentTimeMillis()).put("symbol",s.symbol).put("side",s.side).put("price",s.price).put("score",s.score).put("rsi",s.rsi).put("atr",s.atr).put("ema9",ema(s.closes,9)).put("ema21",ema(s.closes,21)).put("newsScore",NewsFeedManager.scoreForAsset(ctx,s.symbol)).put("reason","EMA9/EMA21 + RSI14 + ATR14. "+s.side+"; score "+s.score).put("closes",closes))};while(marketSnapshots.length()>250)marketSnapshots.remove(0);prefs.edit().putString("marketSnapshots",marketSnapshots.toString()).apply();// Signal-only mode: no virtual positions, no demo fills, no PnL simulation.
+  prefs.edit()
+   .putString("positions","[]")
+   .putString("pos","")
+   .putString("history","[]")
+   .putLong("updated",System.currentTimeMillis())
+   .putInt("eligible",pairs.size)
+   .putInt("analyzed",data.size)
+   .putInt("newsScore",newsScore)
+   .putString("signals",data.sortedByDescending{it.score}.take(35).joinToString("\\n\\n"){"${it.symbol} • ${it.side} • ${it.score}/99 • RSI ${"%.1f".format(it.rsi)}"})
+   .putString("news",NewsFeedManager.summary(ctx))
+   .putString("newsCards",prefs.getString("newsCards","[]") ?: "[]")
+   .putString("newListings",freshListings)
+   .putString("abnormalMoves",abnormalMoves)
+   .putString("backtest",data.take(10).joinToString("\\n"){"${it.symbol}:\\n${StrategyLab.report(it.closes,ctx)}"})
+   .putString("hybridReport",hybridReport)
+   .putBoolean("demoTradingEnabled",false)
+   .apply()
  return "Сканирование завершено: ${data.size}/${pairs.size} контрактов (до 100) • новостей: $newsCount"}
 }

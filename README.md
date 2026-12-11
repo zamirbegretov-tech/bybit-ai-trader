@@ -29,3 +29,14 @@
 
 ## Important limitations
 This is a demo research prototype, not proof of profitability. RSS keyword scoring can misread context. The backtest is simplified and can be optimistic: it does not fully model spread, funding, variable fees, liquidation, order-book depth, intrabar stop/target ordering or realistic fills. Historical strategy ranking can overfit and must be validated out-of-sample before being trusted. All trading stays virtual.
+
+
+## ЛонгиУДНО 0.10.8 — signal-only LONG radar
+
+- The app opens directly into the independent Binance Spot + Bybit Linear reversal radar.
+- Demo trade execution is disabled in the market scan path; legacy demo screens are removed from the primary navigation.
+- No exchange orders, private endpoints, API keys, or automatic position management are used.
+- Manual planning reference: $1,000 notional capital; $200 per candidate; base scenario +10%, maximum extension +20%.
+- Profit-protection reference: after a +5% favorable move, breakeven; each additional +5% peak gain raises the illustrative protected level by +5 percentage points.
+- The initial stop is intentionally not placed by the app. The detail screen shows a scenario invalidation level, which is not an exchange stop order. A $200 position without an initial stop can lose the entire position amount.
+- Phase 2 («Разворот подтверждается») is a manual review alert, not an automatic entry. The app cannot guarantee entry before an impulse.

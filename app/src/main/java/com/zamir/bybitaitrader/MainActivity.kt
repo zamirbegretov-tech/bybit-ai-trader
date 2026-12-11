@@ -65,7 +65,11 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         installCrashLogger()
-        migrateRiskProfile()
+        getSharedPreferences("paper", MODE_PRIVATE).edit()
+            .putBoolean("demoTradingEnabled", false)
+            .putString("positions", "[]")
+            .putString("pos", "")
+            .apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7108)
@@ -128,15 +132,15 @@ class MainActivity : Activity() {
         val titleLp = LinearLayout.LayoutParams(0, -2, 1f)
         titleLp.leftMargin = dp(8)
         toolbar.addView(headerTitle, titleLp)
-        val demo = label("● DEMO", 11f, green, true).apply {
+        val mode = label("● SIGNAL MODE", 11f, green, true).apply {
             setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f)
         }
-        toolbar.addView(demo)
+        toolbar.addView(mode)
         header.addView(toolbar)
         status = label("Подключение к рынку…", 12f, muted)
         // Initialize every view read by render() before onResume or background refresh can run.
-        account = label("Демо-счёт загружается…", 13f, white)
-        position = label("Проверяем виртуальные позиции…", 13f, white)
+        account = label("Расчётный капитал: $1 000 • размер сигнала: $200", 13f, white)
+        position = label("Автоматических и демо-позиций нет", 13f, white)
         signals = label("Сканируем рынок…", 13f, white)
         news = label("Новости загружаются…", 13f, white)
         tests = label("Тестирование стратегий загружается…", 13f, white)
@@ -155,7 +159,7 @@ class MainActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        showTab("Меню")
+        showTab("ЛонгиУДНО")
     }
 
     private fun section(title: String, subtitle: String? = null) {
@@ -443,36 +447,27 @@ class MainActivity : Activity() {
     }
 
     private fun showMenu() {
-        section("Главное меню", "Выберите раздел — он откроется на отдельном экране")
+        section("ЛонгиУДНО", "Сигнальная система поиска разворотов • ручное подтверждение входа")
         val welcome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = cardBg(panel2, 18f)
         }
-        welcome.addView(label("ТОРГОВЫЙ ТЕРМИНАЛ", 11f, green, true))
-        welcome.addView(label("Всё под контролем", 21f, white, true))
-        welcome.addView(label("Рынок, аналитика и демо-сделки в одном приложении.", 12f, muted))
-        val lp = LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(15)
-        content.addView(welcome, lp)
-        menuItem("⌂", "Обзор", "Баланс, состояние системы и сводка", "Обзор", green)
-        menuItem("⌁", "Рынок", "Котировки и торговые сигналы Bybit", "Рынок", blue)
+        welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
+        welcome.addView(label("Ищем разворот до импульса", 21f, white, true))
+        welcome.addView(label("Без демо-сделок и без автоматических биржевых ордеров.", 12f, muted))
+        content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15) })
+        menuItem("◉", "ЛонгиУДНО", "Фаза 1 → подтверждение разворота → сильный сигнал", "ЛонгиУДНО", green)
+        menuItem("⌁", "Рынок", "Публичные котировки и структура Bybit", "Рынок", blue)
         menuItem("▦", "Тепловая карта", "Сила и динамика ликвидных USDT-альткоинов", "Тепловая карта", green)
-        menuItem("⇵", "Ликвидации", "Потоки ликвидаций LONG и SHORT", "Ликвидации", red)
-        menuItem("≋", "Стакан", "Глубина рынка, спред и дисбаланс заявок", "Стакан", blue)
-        menuItem("◈", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
-        menuItem("✦", "AI-трейдер", "Автоматические виртуальные сделки и стратегии", "AI-трейдер", green)
-        menuItem("⚡", "Гибридный скальпинг", "Импульс, откат, стакан и фильтр ловушек • демо", "Гибридный скальпинг", green)
+        menuItem("⇵", "Ликвидации", "Публичные потоки ликвидаций LONG и SHORT", "Ликвидации", red)
+        menuItem("≋", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
-        menuItem("◉", "ЛонгиУДНО", "Поиск монет у возможного дна и сильных движений • только аналитика", "ЛонгиУДНО", green)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
-        menuItem("◷", "История сделок", "Журнал и результаты демо-торговли", "История")
-        menuItem("◎", "Журнал решений AI", "Почему выбран LONG, SHORT или ожидание • графики и аргументы", "Журнал решений AI", blue)
-        menuItem("盾", "Риск-контроль", "Лимиты, защита баланса и остановка", "Риск-контроль", green)
-        menuItem("♙", "Профиль и API Bybit", "Имя профиля и безопасное хранение ключей", "Профиль", blue)
-        menuItem("⚙", "Настройки и информация", "Источники данных и возможности приложения", "Настройки")
+        menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
+        menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
+        card("РЕЖИМ РАБОТЫ", bodyText("Только аналитика и сигналы LONG. Размер расчётной позиции — $200 при ориентире капитала $1 000. Приложение не открывает демо-сделки и не отправляет реальные ордера."))
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
-        val lastCrash = getSharedPreferences("paper", 0).getString("lastCrash", "") ?: ""
-        if (lastCrash.isNotBlank()) card("ПОСЛЕДНЯЯ ДИАГНОСТИКА СБОЯ", bodyText(lastCrash.take(2600)))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
 
@@ -785,7 +780,13 @@ class MainActivity : Activity() {
     }
 
     private fun showGudina() {
-        section("ЛОНГИ У ДНА", "Независимый радар • без открытия сделок и без управления позициями")
+        section("ЛОНГИ У ДНА", "Главный экран • поиск разворота до импульса • только ручные входы")
+        card("ПЛАН ПОЗИЦИИ", bodyText(
+            "Расчётный капитал: $1 000 • одна позиция: $200 (20% капитала).\n" +
+            "Базовая цель: +10% • продление сильного импульса: максимум +20%.\n" +
+            "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
+            "Первоначальный стоп в заданных параметрах отсутствует: это означает риск потери всей суммы позиции. Уровень отмены сценария показывается отдельно как предупреждение, а не как установленный ордер."
+        ), blue)
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
         val data = try {
             org.json.JSONObject(getSharedPreferences("paper", 0).getString("gudinaData", "{}") ?: "{}")
@@ -856,10 +857,12 @@ class MainActivity : Activity() {
         val reasons = item.optJSONArray("reasons") ?: org.json.JSONArray()
         val reasonText = (0 until reasons.length()).map { "• " + reasons.optString(it) }.joinToString("\n")
         card("ПОЧЕМУ МОНЕТА ПОПАЛА В РАДАР", bodyText(reasonText.ifBlank { "Недостаточно подтверждающих факторов." }))
-        card("ПЛАН НАБЛЮДЕНИЯ", bodyText(
+        val plannedQty = GudinaPlan.quantity(price)
+        card("ПЛАН РУЧНОГО ВХОДА", bodyText(
+            "Расчётный объём: $200 • ориентировочное количество: ${"%.6f".format(Locale.US, plannedQty)} монет.\n" +
             "Условие подтверждения: закрепление выше ${"%.8f".format(Locale.US, item.optDouble("confirmationPrice"))} USDT.\n" +
-            "Уровень отмены текущего сценария: ниже ${"%.8f".format(Locale.US, item.optDouble("invalidationPrice"))} USDT.\n" +
-            "Это контрольные уровни для самостоятельного наблюдения, не готовая команда на вход."
+            "Уровень отмены сценария: ниже ${"%.8f".format(Locale.US, item.optDouble("invalidationPrice"))} USDT.\n" +
+            "Это ориентиры для твоего ручного решения, а не команда на вход и не биржевой ордер."
         ), green)
         card("СЦЕНАРИИ ПОТЕНЦИАЛЬНОГО ДВИЖЕНИЯ", bodyText(
             "От текущей цены, если рынок даст отдельное подтверждение:\n" +
