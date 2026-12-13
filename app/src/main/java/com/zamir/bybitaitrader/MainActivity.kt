@@ -73,9 +73,6 @@ class MainActivity : Activity() {
         super.onCreate(b)
         installCrashLogger()
         getSharedPreferences("paper", MODE_PRIVATE).edit()
-            .putBoolean("demoTradingEnabled", false)
-            .putString("positions", "[]")
-            .putString("pos", "")
             .apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -589,7 +586,7 @@ class MainActivity : Activity() {
     private fun showOverview() {
         section("Добро пожаловать", "Ваш торговый терминал • данные Bybit")
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(valueCard("ДЕМО-БАЛАНС", "$1,000.00", "Виртуальный счёт", green),
+        row.addView(valueCard("ДЕМО-БАЛАНС", "$3,000.00", "Виртуальный счёт", green),
             LinearLayout.LayoutParams(0, -2, 1f))
         val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", "$0.00", "Закрытая прибыль", white)
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
@@ -607,7 +604,7 @@ class MainActivity : Activity() {
         content.addView(quick)
         section("Последние сигналы")
         card("СИГНАЛЫ РЫНКА", signals, green)
-        card("АКТИВНОСТЬ AI", bodyText("Автоматический анализ рынка включён. Сделки выполняются только на виртуальном демо-счёте."))
+        card("АКТИВНОСТЬ AI", bodyText("Автоматический анализ рынка включён. Демо-вход $300 выполняется только на подтверждённом этапе разворота. До 3 LONG-позиций одновременно; реальные ордера отключены."))
         card("РИСК-КОНТРОЛЬ", bodyText("Риск на сделку 0,25% • до 3 позиций одновременно • общая экспозиция до 1x баланса • дневной стоп 1%."))
     }
 
@@ -1170,7 +1167,7 @@ class MainActivity : Activity() {
 
     private fun renderContent() {
         val p = getSharedPreferences("paper", 0)
-        val balance = p.getFloat("balance", 1000f)
+        val balance = p.getFloat("balance", 3000f)
         val daily = p.getFloat("daily", 0f)
         val trades = p.getInt("trades", 0)
         account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Входов: $trades"
