@@ -802,7 +802,7 @@ class MainActivity : Activity() {
             matches.forEach { item ->
                 val title = item.optString("symbol") + " • " + item.optInt("score") + "/100"
                 val detail = "Цена: " + String.format(Locale.US, "%.8f", item.optDouble("price")) +
-                     USDT\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
+                    " USDT\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
                     " • 15m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move15m")) +
                     " • объём x" + String.format(Locale.US, "%.2f", item.optDouble("volumeRatio")) +
                     "\n" + item.optString("reason") +
