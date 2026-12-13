@@ -53,11 +53,18 @@ class MainActivity : Activity() {
     private val red = Color.rgb(245, 91, 100)
     private val blue = Color.rgb(73, 142, 255)
 
+    // The foreground service owns the 5-minute market scan. The Activity only refreshes its UI,
+    // avoiding a duplicate API-heavy scan while the app is visible.
     private val loop = object : Runnable {
         override fun run() {
             if (!isFinishing && !isDestroyed) {
-                refresh(false)
-                handler.postDelayed(this, 300_000)
+                val updatedAt = getSharedPreferences("paper", MODE_PRIVATE).getLong("updated", 0L)
+                if (updatedAt > 0L) {
+                    val time = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(updatedAt))
+                    status.text = "ТОП-20 активных • последнее сканирование $time"
+                }
+                render()
+                handler.postDelayed(this, 60_000L)
             }
         }
     }
