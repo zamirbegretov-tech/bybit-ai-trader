@@ -90,6 +90,7 @@ object MarketEngine {
  prefs.edit().putString("streamUniverseSymbols",org.json.JSONArray(streamSymbols).toString())
   .putLong("streamUniverseUpdatedAt",System.currentTimeMillis()).apply()
  BybitPublicStream.updateSymbols(ctx,streamSymbols)
+ val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols)
 val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit<Signal?>{try{analyze(pair.first)}catch(_:Exception){null}}};val data=futures.mapNotNull{try{it.get()}catch(_:Exception){null}};pool.shutdown();val hybridMode=prefs.getString("strategyMode","hybrid")=="hybrid"
  val hybridResults=if(hybridMode){
   val symbols=pairs.take(25).map{it.first}.toSet()
