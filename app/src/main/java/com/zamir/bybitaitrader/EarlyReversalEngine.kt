@@ -61,12 +61,14 @@ object EarlyReversalEngine {
     fun scan(context: Context, symbols: List<String>): List<Candidate> {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
+        val latestPrices = HashMap<String, Double>()
         val found = symbols.distinct().mapNotNull { symbol ->
             try {
                 val c = candles(symbol)
                 if (c.size < 22) return@mapNotNull null
                 val closes = c.map { it.close }
                 val last = c.last()
+                latestPrices[symbol] = last.close
                 val prev = c[c.lastIndex - 1]
                 val prior = c.subList(c.lastIndex - 12, c.lastIndex)
                 val recentLow = c.takeLast(8).minOf { it.low }
@@ -111,21 +113,22 @@ object EarlyReversalEngine {
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()
-        managePaperPositions(prefs, top, now)
+        managePaperPositions(prefs, top, latestPrices, now)
         return top
     }
 
-    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, now: Long) {
+    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long) {
         val editor = prefs.edit()
         var balance = prefs.getFloat("balance", START_BALANCE.toFloat()).toDouble()
         val positions = JSONArray(prefs.getString("positions", "[]"))
         val history = JSONArray(prefs.getString("history", "[]"))
-        val prices = candidates.associate { it.symbol to it.price }
+        val prices = latestPrices
         val remaining = JSONArray()
         for (i in 0 until positions.length()) {
             val p = positions.optJSONObject(i) ?: continue
             val symbol = p.optString("sym")
-            val price = prices[symbol] ?: continue
+            val price = prices[symbol] ?: p.optDouble("markPrice", p.optDouble("entry", 0.0))
+            if (price <= 0.0) continue
             val entry = p.optDouble("entry", 0.0)
             if (entry <= 0.0) continue
             val peak = max(p.optDouble("peakGainPct", 0.0), (price / entry - 1.0) * 100.0)
