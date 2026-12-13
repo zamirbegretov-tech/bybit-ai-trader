@@ -13,8 +13,8 @@ import kotlin.math.min
  * Uses public Bybit candles only; it never submits exchange orders.
  */
 object EarlyReversalEngine {
-    private const val START_BALANCE = 1000.0
-    private const val POSITION_USD = 200.0
+    private const val START_BALANCE = 3000.0
+    private const val POSITION_USD = 300.0
     private const val MAX_OPEN = 3
     private const val MAX_DAILY_TRADES = 10
     private const val BASE_TARGET = 10.0
