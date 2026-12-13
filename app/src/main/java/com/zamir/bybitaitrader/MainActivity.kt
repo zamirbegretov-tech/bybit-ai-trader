@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         installCrashLogger()
         getSharedPreferences("paper", MODE_PRIVATE).edit()
-            .also { if (!getSharedPreferences("paper", MODE_PRIVATE).contains("balance")) it.putFloat("balance", 3000f) }
+            .also { prefs -> if (!getSharedPreferences("paper", MODE_PRIVATE).getBoolean("earlyDemoConfigured", false)) prefs.putFloat("balance", 3000f).putBoolean("demoTradingEnabled", true).putBoolean("earlyDemoConfigured", true) }
             .apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -787,7 +787,7 @@ class MainActivity : Activity() {
     private fun showGudina() {
         section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
-            "Расчётный капитал: $1 000 • одна позиция: $200 (20% капитала).\n" +
+            "Демо-капитал: $3 000 • одна позиция: $300 • максимум 3 позиции (до $900 общей экспозиции).\n" +
             "Базовая цель: +10% • продление сильного импульса: максимум +20%.\n" +
             "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
             "Первоначального стоп-лосса нет: каждая позиция может потерять всю выделенную сумму $300. При трёх позициях под риском до $900. Это виртуальная торговля, реальные ордера не отправляются."
@@ -802,11 +802,11 @@ class MainActivity : Activity() {
             matches.forEach { item ->
                 val title = item.optString("symbol") + " • " + item.optInt("score") + "/100"
                 val detail = "Цена: " + String.format(Locale.US, "%.8f", item.optDouble("price")) +
-                    " USDT\\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
+                     USDT\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
                     " • 15m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move15m")) +
                     " • объём x" + String.format(Locale.US, "%.2f", item.optDouble("volumeRatio")) +
-                    "\\n" + item.optString("reason") +
-                    if (phase >= 2) "\\nДемо-вход: $300, только виртуально." else "\\nВхода нет: ждём подтверждение."
+                    "\n" + item.optString("reason") +
+                    if (phase >= 2) "\nДемо-вход: $300, только виртуально." else "\nВхода нет: ждём подтверждение."
                 card(title, bodyText(detail), if (phase >= 2) green else muted)
             }
         }
