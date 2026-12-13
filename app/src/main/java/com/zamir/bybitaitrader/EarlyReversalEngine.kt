@@ -96,8 +96,11 @@ object EarlyReversalEngine {
                 val score = (35 + min(25.0, volumeRatio * 8.0) +
                     min(20.0, max(0.0, fromLow) * 8.0) +
                     (if (reclaim) 15 else 0) + (if (move5 > 0) 5 else 0)).toInt().coerceIn(0, 99)
-                val reason = if (phase == 2)
-                    "Разворот подтверждается: возврат выше EMA9 и локального максимума, объём ${"%.2f".format(Locale.US, volumeRatio)}×. Отрыв от локального минимума ${"%.2f".format(Locale.US, fromLow)}%."
+                val reason = if (phase >= 2)
+                    (if (phase == 3) "Сильный сигнал: EMA9 выше EMA21, объёмное ускорение и положительный импульс. " else "Разворот подтверждается: ") + "Возврат выше EMA9 и локального максимума, объём ${"%.2f".format(Locale.US, volumeRatio)}×. Отрыв от локального минимума ${"%.2f".format(Locale.US, fromLow)}%."
+                else
+                    "Наблюдаем: снижение ${"%.2f".format(Locale.US, decline)}%, возможное истощение продавцов. Подтверждения входа пока нет."
+/*REMOVETHIS*/ if (false) " возврат выше EMA9 и локального максимума, объём ${"%.2f".format(Locale.US, volumeRatio)}×. Отрыв от локального минимума ${"%.2f".format(Locale.US, fromLow)}%."
                 else
                     "Наблюдаем: снижение ${"%.2f".format(Locale.US, decline)}%, возможное истощение продавцов. Подтверждения входа пока нет."
                 Candidate(symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason)
