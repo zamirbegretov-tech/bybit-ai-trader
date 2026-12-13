@@ -87,6 +87,7 @@ object EarlyReversalEngine {
                 val volumeConfirm = volumeRatio >= 1.25
                 val notChasing = fromLow <= 1.5 && move15 <= 2.2
                 val phase = when {
+                    reclaim && volumeConfirm && notChasing && fast > ema(closes, 21) && volumeRatio >= 1.8 && move5 >= 0.4 -> 3
                     reclaim && volumeConfirm && notChasing -> 2
                     sellerExhaustion -> 1
                     else -> 0
@@ -156,7 +157,7 @@ object EarlyReversalEngine {
         if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
         if (enabled && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
             val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
-            val entry = candidates.firstOrNull { it.phase == 2 && !openSymbols.contains(it.symbol) }
+            val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
             if (entry != null && balance >= POSITION_USD) {
                 remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
                     .put("entry", entry.price).put("markPrice", entry.price).put("notional", POSITION_USD)
