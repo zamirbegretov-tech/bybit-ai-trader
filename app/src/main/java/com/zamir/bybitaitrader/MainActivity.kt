@@ -73,6 +73,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         installCrashLogger()
         getSharedPreferences("paper", MODE_PRIVATE).edit()
+            .also { if (!getSharedPreferences("paper", MODE_PRIVATE).contains("balance")) it.putFloat("balance", 3000f) }
             .apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -784,13 +785,31 @@ class MainActivity : Activity() {
     }
 
     private fun showGudina() {
-        section("ЛОНГИ У ДНА", "Главный экран • поиск разворота до импульса • только ручные входы")
+        section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
             "Расчётный капитал: $1 000 • одна позиция: $200 (20% капитала).\n" +
             "Базовая цель: +10% • продление сильного импульса: максимум +20%.\n" +
             "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
-            "Первоначальный стоп в заданных параметрах отсутствует: это означает риск потери всей суммы позиции. Уровень отмены сценария показывается отдельно как предупреждение, а не как установленный ордер."
+            "Первоначального стоп-лосса нет: каждая позиция может потерять всю выделенную сумму $300. При трёх позициях под риском до $900. Это виртуальная торговля, реальные ордера не отправляются."
         ), blue)
+        val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
+        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — разворот подтверждается: виртуальный вход $300. Этап 3 — сильный сигнал: дополнительное подтверждение. До 3 одновременных LONG-позиций."), green)
+        if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после очередного сканирования ТОП-20 Bybit."))
+        for (phase in 3 downTo 1) {
+            val matches = (0 until early.length()).mapNotNull { early.optJSONObject(it) }.filter { it.optInt("phase") == phase }
+            if (matches.isNotEmpty()) section(when (phase) { 3 -> "ЭТАП 3 • СИЛЬНЫЙ СИГНАЛ"; 2 -> "ЭТАП 2 • РАЗВОРОТ ПОДТВЕРЖДАЕТСЯ"; else -> "ЭТАП 1 • НАБЛЮДАЕМ" })
+            matches.forEach { item ->
+                val title = item.optString("symbol") + " • " + item.optInt("score") + "/100"
+                val detail = "Цена: " + String.format(Locale.US, "%.8f", item.optDouble("price")) +
+                    " USDT\\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
+                    " • 15m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move15m")) +
+                    " • объём x" + String.format(Locale.US, "%.2f", item.optDouble("volumeRatio")) +
+                    "\\n" + item.optString("reason") +
+                    if (phase >= 2) "\\nДемо-вход: $300, только виртуально." else "\\nВхода нет: ждём подтверждение."
+                card(title, bodyText(detail), if (phase >= 2) green else muted)
+            }
+        }
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
         val data = try {
             org.json.JSONObject(getSharedPreferences("paper", 0).getString("gudinaData", "{}") ?: "{}")
