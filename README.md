@@ -40,3 +40,13 @@ This is a demo research prototype, not proof of profitability. RSS keyword scori
 - Profit-protection reference: after a +5% favorable move, breakeven; each additional +5% peak gain raises the illustrative protected level by +5 percentage points.
 - The initial stop is intentionally not placed by the app. The detail screen shows a scenario invalidation level, which is not an exchange stop order. A $200 position without an initial stop can lose the entire position amount.
 - Phase 2 («Разворот подтверждается») is a manual review alert, not an automatic entry. The app cannot guarantee entry before an impulse.
+
+
+## 0.10.9 — ТОП-20 активных монет
+
+- Каждый цикл выбирает до 20 ликвидных USDT-линейных контрактов Bybit с суточным оборотом от $1 млн.
+- Рейтинг активности сочетает `turnover24h` и абсолютное изменение `price24hPcnt` (вклад движения ограничен 30%), чтобы учитывать и ликвидность, и активность цены.
+- Публичные данные и анализ обновляются примерно каждые 5 минут при работающем foreground service; WorkManager остаётся резервом с системным интервалом не чаще 15 минут.
+- В открытом интерфейсе экран перечитывает сохранённые результаты, не запуская второй параллельный полный скан.
+- Android может ограничить или остановить фоновые задачи; непрерывность 24/7 не гарантируется.
+- Режим остаётся signal-only: никаких демо-сделок и реальных ордеров.
