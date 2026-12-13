@@ -14,7 +14,7 @@ import android.os.Looper
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Keeps demo market scanning alive while the Activity is not visible. */
+/** Keeps the public market signal scanner alive while the Activity is not visible. */
 class MarketForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -59,7 +59,7 @@ class MarketForegroundService : Service() {
     }
 
     private fun startAsForeground() {
-        val notification = buildNotification("Подготовка сканирования рынка…")
+        val notification = buildNotification("Подготовка сканирования ТОП-20…")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -70,7 +70,7 @@ class MarketForegroundService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Фоновая работа AI Trader", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Статус фонового демо-сканирования рынка"
+            channel.description = "Статус фонового сканирования ТОП-20 активных рынков"
             channel.setShowBadge(false)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -82,7 +82,7 @@ class MarketForegroundService : Service() {
         return if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("Bybit AI Trader работает")
+                .setContentTitle("ЛонгиУДНО • ТОП-20")
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(true)
