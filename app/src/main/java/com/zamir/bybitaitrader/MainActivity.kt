@@ -882,7 +882,7 @@ class MainActivity : Activity() {
         card("ПОЧЕМУ МОНЕТА ПОПАЛА В РАДАР", bodyText(reasonText.ifBlank { "Недостаточно подтверждающих факторов." }))
         val plannedQty = GudinaPlan.quantity(price)
         card("ПЛАН РУЧНОГО ВХОДА", bodyText(
-            "Расчётный объём: $200 • ориентировочное количество: ${"%.6f".format(Locale.US, plannedQty)} монет.\n" +
+            "Расчётный объём: $300 • ориентировочное количество: ${"%.6f".format(Locale.US, plannedQty)} монет.\n" +
             "Условие подтверждения: закрепление выше ${"%.8f".format(Locale.US, item.optDouble("confirmationPrice"))} USDT.\n" +
             "Уровень отмены сценария: ниже ${"%.8f".format(Locale.US, item.optDouble("invalidationPrice"))} USDT.\n" +
             "Это ориентиры для твоего ручного решения, а не команда на вход и не биржевой ордер."
