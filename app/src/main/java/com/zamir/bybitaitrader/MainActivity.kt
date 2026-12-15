@@ -788,14 +788,14 @@ class MainActivity : Activity() {
         section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
             "Демо-капитал: $3 000 • одна позиция: $300 • максимум 3 позиции (до $900 общей экспозиции).\n" +
-            "Базовая цель: +10% • продление сильного импульса: максимум +20%.\n" +
+            "Take Profit: +5% • остальные правила защиты прибыли без изменений.\n" +
             "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
             "Первоначального стоп-лосса нет: каждая позиция может потерять всю выделенную сумму $300. При трёх позициях под риском до $900. Это виртуальная торговля, реальные ордера не отправляются."
         ), blue)
         val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
         section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
         card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — разворот подтверждается: виртуальный вход $300. Этап 3 — сильный сигнал: дополнительное подтверждение. До 3 одновременных LONG-позиций."), green)
-        if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после очередного сканирования ТОП-20 Bybit."))
+        if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после сканирования 200 активных альткоинов Bybit."))
         for (phase in 3 downTo 1) {
             val matches = (0 until early.length()).mapNotNull { early.optJSONObject(it) }.filter { it.optInt("phase") == phase }
             if (matches.isNotEmpty()) section(when (phase) { 3 -> "ЭТАП 3 • СИЛЬНЫЙ СИГНАЛ"; 2 -> "ЭТАП 2 • РАЗВОРОТ ПОДТВЕРЖДАЕТСЯ"; else -> "ЭТАП 1 • НАБЛЮДАЕМ" })
@@ -1019,15 +1019,15 @@ class MainActivity : Activity() {
     private fun showRisk() {
         section("Риск-контроль", "Защита виртуального капитала")
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        val tpPercent = prefs.getFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
+        val tpPercent = prefs.getFloat("tpPercent", 5.0f)
         card("ТЕКУЩИЙ СЧЁТ", account)
         card("TAKE PROFIT", bodyText(
             "Цель прибыли по движению цены: ${"%.1f".format(Locale.US, tpPercent)}%. " +
             "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
             "Настройка применяется к открытым и новым демо-сделкам."
         ), green)
-        content.addView(action(if (kotlin.math.abs(tpPercent - 1.7f) < 0.001f) "✓ TAKE PROFIT 1,7% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 1,7%") {
-            setTakeProfitPercent(1.7f)
+        content.addView(action(if (kotlin.math.abs(tpPercent - 5.0f) < 0.001f) "✓ TAKE PROFIT 5% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
+            setTakeProfitPercent(5.0f)
         })
         card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
         card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
@@ -1071,7 +1071,7 @@ class MainActivity : Activity() {
                 pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
             }
             prefs.edit()
-                .putFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
+                .putFloat("tpPercent", 5.0f)
                 .putInt("riskProfileVersion", 2)
                 .putString("positions", positions.toString())
                 .apply()
