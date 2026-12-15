@@ -61,7 +61,7 @@ object EarlyReversalEngine {
     fun scan(context: Context, symbols: List<String>): List<Candidate> {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        val latestPrices = HashMap<String, Double>()
+        val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
         val found = symbols.distinct().parallelStream().map { symbol ->
             try {
                 val c = candles(symbol)
@@ -92,7 +92,7 @@ object EarlyReversalEngine {
                     sellerExhaustion -> 1
                     else -> 0
                 }
-                if (phase == 0) return@mapNotNull null
+                if (phase == 0) return@map null
                 val score = (35 + min(25.0, volumeRatio * 8.0) +
                     min(20.0, max(0.0, fromLow) * 8.0) +
                     (if (reclaim) 15 else 0) + (if (move5 > 0) 5 else 0)).toInt().coerceIn(0, 99)
