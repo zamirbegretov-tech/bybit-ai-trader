@@ -61,7 +61,7 @@ class MainActivity : Activity() {
                 val updatedAt = getSharedPreferences("paper", MODE_PRIVATE).getLong("updated", 0L)
                 if (updatedAt > 0L) {
                     val time = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(updatedAt))
-                    status.text = "ТОП-20 активных • последнее сканирование $time"
+                    status.text = "ТОП-200 альткоинов • последнее сканирование $time"
                 }
                 render()
                 handler.postDelayed(this, 60_000L)
@@ -721,7 +721,7 @@ class MainActivity : Activity() {
                 hybridMetricCard(item)
             }
         }
-        card("РИСК-МЕНЕДЖМЕНТ", bodyText("Take Profit: 3% от цены входа • Stop Loss: 2% от цены входа • риск: не более 0,25% демобаланса на сделку. Размер позиции уменьшается автоматически, чтобы широкий стоп не увеличивал денежный риск. Максимум 3 позиции, дневной стоп 1%, до 10 входов в день, пауза 30 минут после убытка, остановка после 3 убытков подряд."), green)
+        card("РИСК-МЕНЕДЖМЕНТ", bodyText("Take Profit: 5% от цены входа • Stop Loss: 2% от цены входа • риск: не более 0,25% демобаланса на сделку. Размер позиции уменьшается автоматически, чтобы широкий стоп не увеличивал денежный риск. Максимум 3 позиции, дневной стоп 1%, до 10 входов в день, пауза 30 минут после убытка, остановка после 3 убытков подряд."), green)
         card("ОГРАНИЧЕНИЯ", bodyText("Сканируются до 10 наиболее ликвидных контрактов дополнительными публичными REST-запросами. Вход — только при оценке от 65/100. При неполных данных или широком спреде бот пропускает сделку. График — мини-график последних 5-минутных свечей, обновляется при сканировании. Фильтр выявляет наблюдаемые противоречия, но не доказывает манипуляции."))
         card("ТЕКУЩИЕ ДЕМО-ПОЗИЦИИ", position)
         content.addView(action("↻  ОБНОВИТЬ РЫНОК И ГРАФИКИ") { refresh(true) })
@@ -1058,7 +1058,7 @@ class MainActivity : Activity() {
 
     private fun migrateRiskProfile() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        if (prefs.getInt("riskProfileVersion", 0) >= 2) return
+        if (prefs.getInt("riskProfileVersion", 0) >= 3) return
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -1068,11 +1068,11 @@ class MainActivity : Activity() {
                 val isLong = pos.optString("side") == "LONG"
                 pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
                 pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
-                pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
+                pos.put("tp", entry * if (isLong) 1.05 else 0.95)
             }
             prefs.edit()
                 .putFloat("tpPercent", 5.0f)
-                .putInt("riskProfileVersion", 2)
+                .putInt("riskProfileVersion", 3)
                 .putString("positions", positions.toString())
                 .apply()
         } catch (e: Exception) {
