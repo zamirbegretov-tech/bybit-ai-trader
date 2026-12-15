@@ -17,7 +17,7 @@ object EarlyReversalEngine {
     private const val POSITION_USD = 300.0
     private const val MAX_OPEN = 3
     private const val MAX_DAILY_TRADES = 10
-    private const val BASE_TARGET = 10.0
+    private const val BASE_TARGET = 5.0
     private const val MAX_TARGET = 20.0
 
     data class Candidate(
@@ -62,10 +62,10 @@ object EarlyReversalEngine {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val latestPrices = HashMap<String, Double>()
-        val found = symbols.distinct().mapNotNull { symbol ->
+        val found = symbols.distinct().parallelStream().map { symbol ->
             try {
                 val c = candles(symbol)
-                if (c.size < 22) return@mapNotNull null
+                if (c.size < 22) return@map null
                 val closes = c.map { it.close }
                 val last = c.last()
                 latestPrices[symbol] = last.close
@@ -102,7 +102,8 @@ object EarlyReversalEngine {
                     "Наблюдаем: снижение ${"%.2f".format(Locale.US, decline)}%, возможное истощение продавцов. Подтверждения входа пока нет."
                 Candidate(symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason)
             } catch (_: Exception) { null }
-        }.sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
+        }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
+            .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
         val top = found.take(20)
         prefs.edit()
             .putString("earlyReversalCandidates", JSONArray().also { a ->
