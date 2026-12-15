@@ -3,7 +3,7 @@
 ## Product decision
 - Android app + free public data sources only.
 - Hybrid strategy, demo/paper trading only. No live order endpoints, no API keys.
-- Existing risk profile remains: take profit 3%, stop loss 2%, virtual risk budget 0.25% equity per trade unless the user explicitly changes it. Preserve current demo balance/history during upgrades.
+- Strategy-specific demo rules: «Лонги у дна» uses TP 5%, SL 2%, $300 notional per position, up to 3 concurrent positions, and $3,000 starting demo balance. Other strategies retain their own explicitly tested configuration; do not silently apply one strategy's TP/SL to another. Preserve demo balance/history during upgrades.
 - No paid market-data, news, hosting, or LLM dependency. No claim of guaranteed 24/7 execution on Android.
 
 ## Architecture
@@ -81,7 +81,7 @@
 **Exit gate:** report expectancy, profit factor, max drawdown, trade count, exposure, fees, slippage and confidence intervals; compare to baseline.
 
 ### Phase 6 — demo execution, dashboard and forward validation
-- Preserve TP 3%, SL 2%; position sizing remains risk-based and capped by portfolio exposure.
+- For «Лонги у дна», preserve TP 5%, SL 2%, $300 notional per position, up to 3 concurrent positions; other strategies use their own separately documented risk profile. Add max portfolio heat, correlated-position cap, cooldown and daily stop.
 - Add max portfolio heat, correlated-position cap, cooldown and daily stop.
 - Show “Why this trade?” with evidence, counter-evidence, data freshness, entry/exit plan and vetoes.
 - Show per-strategy and per-symbol performance; separate closed and open PnL.
