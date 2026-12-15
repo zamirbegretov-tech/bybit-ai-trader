@@ -18,7 +18,7 @@ object EarlyReversalEngine {
     private const val MAX_OPEN = 3
     private const val MAX_DAILY_TRADES = 10
     private const val BASE_TARGET = 5.0
-    private const val MAX_TARGET = 20.0
+    private const val STOP_LOSS = 2.0
 
     data class Candidate(
         val symbol: String,
@@ -137,14 +137,22 @@ object EarlyReversalEngine {
             p.put("peakGainPct", peak)
             val lock = if (peak >= 5.0) (kotlin.math.floor(peak / 5.0) - 1.0) * 5.0 else Double.NaN
             val current = (price / entry - 1.0) * 100.0
-            val target = if (peak >= 15.0) MAX_TARGET else BASE_TARGET
-            val close = current >= target || (lock.isFinite() && current <= lock)
-            if (close) {
+            val target = BASE_TARGET
+            val stop = STOP_LOSS
+            val exitReason = PaperExitPolicy.exitReason(
+                currentGainPct = current,
+                takeProfitPct = target,
+                stopLossPct = stop,
+                trailingFloorPct = lock.takeIf { it.isFinite() }
+            )
+            p.put("sl", entry * (1.0 - stop / 100.0))
+                .put("tp", entry * (1.0 + target / 100.0))
+            if (exitReason != null) {
                 val pnl = POSITION_USD * current / 100.0
                 balance += pnl
                 history.put(JSONObject().put("event", if (pnl >= 0) "DEMO ЗАКРЫТИЕ +" else "DEMO ЗАКРЫТИЕ")
                     .put("symbol", symbol).put("side", "LONG").put("entry", entry).put("exit", price)
-                    .put("pnl", pnl).put("reason", if (current >= target) "Цель +${target}%" else "Защита прибыли: уровень +${"%.1f".format(Locale.US, lock)}%")
+                    .put("pnl", pnl).put("reason", exitReason)
                     .put("time", now))
             } else {
                 p.put("markPrice", price).put("unrealizedPnl", POSITION_USD * current / 100.0)
@@ -163,7 +171,8 @@ object EarlyReversalEngine {
                 remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
                     .put("entry", entry.price).put("markPrice", entry.price).put("notional", POSITION_USD)
                     .put("qty", POSITION_USD / entry.price).put("peakGainPct", 0.0)
-                    .put("sl", 0.0).put("tp", entry.price * (1.0 + BASE_TARGET / 100.0))
+                    .put("sl", entry.price * (1.0 - STOP_LOSS / 100.0))
+                    .put("tp", entry.price * (1.0 + BASE_TARGET / 100.0))
                     .put("openedAt", now).put("reason", entry.reason)
                     .put("mode", "PAPER").put("status", "Открыта демо"))
                 tradesToday++
