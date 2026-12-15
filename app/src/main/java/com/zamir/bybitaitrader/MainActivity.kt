@@ -1069,6 +1069,12 @@ class MainActivity : Activity() {
             setTakeProfitPercent(5.0f)
         })
         card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        val lastRisk = try { org.json.JSONObject(prefs.getString("lastPortfolioRiskDecision", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val riskStatus = if (lastRisk.has("approved")) {
+            val state = if (lastRisk.optBoolean("approved")) "ВХОД РАЗРЕШЁН" else "ВХОД ЗАБЛОКИРОВАН"
+            "$state\\n${lastRisk.optString("reason")}\\nЭкспозиция после входа: $ ${"%.2f".format(Locale.US, lastRisk.optDouble("projectedExposureUsd"))} (${"%.1f".format(Locale.US, lastRisk.optDouble("projectedExposurePct"))}%)"
+        } else "Проверка портфеля появится после первого подходящего сигнала."
+        card("ПОСЛЕДНЯЯ ПРОВЕРКА ПОРТФЕЛЯ", bodyText(riskStatus), if (lastRisk.optBoolean("approved")) green else blue)
         card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Только деморежим. Реальные ордера на биржу не отправляются. Контроль TP/SL происходит при обновлении рыночных данных; при резком движении и задержке сети фактическая виртуальная цена выхода может отличаться от уровня стопа или цели."))
