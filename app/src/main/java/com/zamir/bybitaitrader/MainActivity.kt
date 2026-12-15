@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var backButton: TextView
     private lateinit var headerTitle: TextView
     private lateinit var status: TextView
+    private lateinit var bottomNav: LinearLayout
     private lateinit var account: TextView
     private lateinit var position: TextView
     private lateinit var signals: TextView
@@ -130,7 +131,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(10), dp(14), dp(10))
             background = cardBg(panel2, 12f)
             visibility = View.GONE
-            setOnClickListener { showTab("Меню") }
+            setOnClickListener { showTab("Обзор") }
         }
         toolbar.addView(backButton)
         headerTitle = label("BYBIT  AI TRADER", 20f, white, true)
@@ -163,8 +164,16 @@ class MainActivity : Activity() {
         }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(7), dp(6), dp(7))
+            setBackgroundColor(Color.rgb(14, 20, 30))
+            elevation = dp(12).toFloat()
+        }
+        root.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(64)))
         setContentView(root)
-        showTab("ЛонгиУДНО")
+        showTab("Обзор")
     }
 
     private fun section(title: String, subtitle: String? = null) {
@@ -405,9 +414,10 @@ class MainActivity : Activity() {
     private fun showTab(tab: String) = safeUi("Раздел: $tab") {
         currentTab = tab
         content.removeAllViews()
-        val isMenu = tab == "Меню"
-        backButton.visibility = if (isMenu) View.GONE else View.VISIBLE
-        headerTitle.text = if (isMenu) "BYBIT  AI TRADER" else tab.uppercase(Locale.getDefault())
+        val isHome = tab == "Обзор"
+        backButton.visibility = if (isHome) View.GONE else View.VISIBLE
+        headerTitle.text = if (isHome) "ЛОНГИ У ДНА" else tab.uppercase(Locale.getDefault())
+        renderBottomNav()
         when (tab) {
             "Меню" -> showMenu()
             "Обзор" -> showOverview()
@@ -427,6 +437,33 @@ class MainActivity : Activity() {
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
+        }
+    }
+
+    private fun renderBottomNav() {
+        if (!::bottomNav.isInitialized) return
+        bottomNav.removeAllViews()
+        val items = listOf(
+            Triple("⌂", "Главная", "Обзор"),
+            Triple("⌕", "Сканер", "Сканер"),
+            Triple("◉", "Лонги", "ЛонгиУДНО"),
+            Triple("▣", "Портфель", "AI-трейдер"),
+            Triple("⚙", "Настройки", "Настройки")
+        )
+        items.forEach { (glyph, title, target) ->
+            val selected = currentTab == target || (target == "AI-трейдер" && currentTab == "История")
+            val tint = if (selected) green else muted
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+                setOnClickListener { showTab(target) }
+            }
+            item.addView(label(glyph, 19f, tint, true).apply { gravity = Gravity.CENTER })
+            item.addView(label(title, 10f, tint, selected).apply { gravity = Gravity.CENTER })
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
     }
 
@@ -585,11 +622,13 @@ class MainActivity : Activity() {
     }
 
     private fun showOverview() {
-        section("Добро пожаловать", "Ваш торговый терминал • данные Bybit")
+        section("Торговый терминал", "Лонги у дна • автоматический демо-режим • Bybit")
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(valueCard("ДЕМО-БАЛАНС", "$3,000.00", "Виртуальный счёт", green),
+        val currentBalance = getSharedPreferences("paper", MODE_PRIVATE).getFloat("balance", 3000f)
+        val todayPnl = getSharedPreferences("paper", MODE_PRIVATE).getFloat("daily", 0f)
+        row.addView(valueCard("ДЕМО-БАЛАНС", "$" + "%.2f".format(Locale.US, currentBalance), "Виртуальный счёт", green),
             LinearLayout.LayoutParams(0, -2, 1f))
-        val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", "$0.00", "Закрытая прибыль", white)
+        val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", (if (todayPnl >= 0) "+$" else "-$") + "%.2f".format(Locale.US, kotlin.math.abs(todayPnl)), "Закрытая прибыль", if (todayPnl >= 0) green else red)
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
         card("СОСТОЯНИЕ СИСТЕМЫ", bodyText(status.text.toString()))
@@ -597,7 +636,7 @@ class MainActivity : Activity() {
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         section("Быстрый доступ")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Рынок", "AI-трейдер", "Сканер", "История").forEach { name ->
+        listOf("Рынок", "ЛонгиУДНО", "Сканер", "История").forEach { name ->
             val b = action(name) { showTab(name) }
             val p = LinearLayout.LayoutParams(0, dp(46), 1f); p.setMargins(dp(2), 0, dp(2), 0)
             quick.addView(b, p)
