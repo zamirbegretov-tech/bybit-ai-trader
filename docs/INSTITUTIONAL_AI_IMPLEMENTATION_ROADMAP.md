@@ -112,5 +112,12 @@
 - Every institutional/news item shows source and as-of time.
 - Android background execution is described honestly: WorkManager is periodic and OS-scheduled, not a guaranteed 24/7 daemon. The app requires network access; continuous service would require a separately hosted process, which is outside the free-only commitment unless a genuinely free reliable option is verified.
 
+## Release 0.10.15 implementation note
+- `PortfolioRiskGuard` is now called immediately before a new «Лонги у дна» paper position is created.
+- It checks duplicate symbol, maximum 3 open positions, $300 maximum notional per position, 30% portfolio exposure and 1% daily-loss threshold.
+- The last approval/block reason and projected exposure are persisted and displayed on the Risk screen.
+- This is demo-ledger enforcement only; it does not place exchange orders.
+- `MarketRegimeClassifier` remains a tested standalone component until BTC/ETH realized volatility and TOP-200 breadth are sourced and freshness-checked correctly. It is not yet a trade veto.
+
 ## Immediate next coding slice
-Implement Phase 0 only, then build Phase 1 data infrastructure behind feature flags. Do not add more entry filters before the baseline correctness tests exist. Keep all new modules read-only with respect to the demo ledger until their outputs are validated.
+Finish 0.10.15 build and verify the risk-guard integration. Then implement Phase 1 market-data health and regime metrics with explicit timestamps and fail-closed behavior before wiring the classifier into entries. Do not label 24h price range as realized volatility. Keep TradingView, advanced Order Flow, leaderboard and LLM as separate integrations with honest source/availability states.
