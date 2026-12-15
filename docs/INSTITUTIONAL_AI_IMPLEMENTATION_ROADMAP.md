@@ -22,6 +22,10 @@
 - Public exchange/issuer/official news RSS: store source, published time, retrieved time, asset tags and original URL. Sentiment is contextual evidence, not a directional command.
 - No public source reveals all Wall Street orders, private fund positions or complete whale identity. Label observations as public proxy data.
 
+## Current engineering increments
+- 0.10.13: corrected the «Лонги у дна» paper exit policy (TP 5%, SL 2%), added stale-price protection, and aligned dashboard labels with the selected demo configuration. Unit tests cover the exit thresholds.
+- 0.10.14: added a transparent market-regime classifier (risk-on, risk-off, mixed, high-volatility, insufficient-data) and an independent paper-portfolio risk guard (duplicate-symbol block, 3-position cap, $300 per-position cap, 30% total exposure cap, 1% daily loss limit). These are tested foundations; they are not yet wired into live scan/entry orchestration or shown in the UI. Do not claim their decisions affect trading until integration tests prove it.
+
 ## Implementation phases
 
 ### Phase 0 — baseline, correctness and safety
