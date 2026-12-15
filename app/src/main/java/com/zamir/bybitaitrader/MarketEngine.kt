@@ -111,7 +111,7 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putInt("eligible",pairs.size)
    .putInt("analyzed",data.size)
    .putInt("newsScore",newsScore)
-   .putString("signals",data.filter{it.side=="LONG"}.sortedByDescending{it.score}.take(20).joinToString("\\n\\n"){"${it.symbol} • LONG • ${it.score}/99 • RSI ${"%.1f".format(it.rsi)}"}.ifBlank{"Пока нет подтверждённых LONG-сигналов среди ТОП-2000."})
+   .putString("signals",data.filter{it.side=="LONG"}.sortedByDescending{it.score}.take(20).joinToString("\\n\\n"){"${it.symbol} • LONG • ${it.score}/99 • RSI ${"%.1f".format(it.rsi)}"}.ifBlank{"Пока нет подтверждённых LONG-сигналов среди ТОП-200."})
    .putString("news",NewsFeedManager.summary(ctx))
    .putString("newsCards",prefs.getString("newsCards","[]") ?: "[]")
    .putString("newListings",freshListings)
@@ -119,5 +119,5 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putString("backtest",data.take(10).joinToString("\\n"){"${it.symbol}:\\n${StrategyLab.report(it.closes,ctx)}"})
    .putString("hybridReport",hybridReport)
    .apply()
- return "ТОП-20 активных: ${earlyCandidates.size} кандидатов разворота • проанализировано ${data.size}/${pairs.size} • демо LONG: $300/позиция, до 3 • новостей: $newsCount"}
+ return "ТОП-200 альткоинов: ${earlyCandidates.size} кандидатов разворота • проанализировано ${data.size}/${pairs.size} • демо LONG: $300/позиция, до 3 • новостей: $newsCount"}
 }
