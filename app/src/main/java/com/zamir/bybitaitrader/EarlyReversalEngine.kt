@@ -129,8 +129,14 @@ object EarlyReversalEngine {
         for (i in 0 until positions.length()) {
             val p = positions.optJSONObject(i) ?: continue
             val symbol = p.optString("sym")
-            val price = prices[symbol] ?: p.optDouble("markPrice", p.optDouble("entry", 0.0))
-            if (price <= 0.0) continue
+            val price = prices[symbol]
+            if (price == null || price <= 0.0) {
+                // Never execute exits from a stale cached mark when this scan has no fresh candle.
+                p.put("priceStatus", "Ожидаем свежую рыночную цену")
+                remaining.put(p)
+                continue
+            }
+            p.put("priceStatus", "Свежая цена получена")
             val entry = p.optDouble("entry", 0.0)
             if (entry <= 0.0) continue
             val peak = max(p.optDouble("peakGainPct", 0.0), (price / entry - 1.0) * 100.0)
