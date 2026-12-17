@@ -174,7 +174,13 @@ object EarlyReversalEngine {
                     .put("symbol", symbol).put("side", "LONG").put("entry", entry).put("exit", price)
                     .put("qty", p.optDouble("qty", notional / entry)).put("notional", notional)
                     .put("pnl", pnl).put("pnlPct", current).put("exitPct", current)
-                    .put("reason", exitReason).put("time", now))
+                    .put("reason", exitReason)
+                    .put("entryPhase", p.optInt("entryPhase", 0))
+                    .put("entryScore", p.optInt("entryScore", 0))
+                    .put("entryVolumeRatio", p.optDouble("entryVolumeRatio", 0.0))
+                    .put("entryMove5m", p.optDouble("entryMove5m", 0.0))
+                    .put("entryMove15m", p.optDouble("entryMove15m", 0.0))
+                    .put("time", now))
             } else {
                 remaining.put(p)
             }
@@ -224,6 +230,9 @@ object EarlyReversalEngine {
                         .put("sl", entry.price * (1.0 - STOP_LOSS / 100.0))
                         .put("tp", entry.price * (1.0 + BASE_TARGET / 100.0))
                         .put("openedAt", now).put("reason", entry.reason)
+                        .put("entryPhase", entry.phase).put("entryScore", entry.score)
+                        .put("entryVolumeRatio", entry.volumeRatio)
+                        .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
                         .put("mode", "PAPER").put("status", "Открыта демо"))
                     tradesToday++
                     history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
