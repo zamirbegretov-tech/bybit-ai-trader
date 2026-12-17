@@ -140,19 +140,22 @@ object EarlyReversalEngine {
             p.put("priceStatus", "Свежая цена получена")
             val entry = p.optDouble("entry", 0.0)
             if (entry <= 0.0) continue
-            val peak = max(p.optDouble("peakGainPct", 0.0), (price / entry - 1.0) * 100.0)
-            p.put("peakGainPct", peak)
-            val lock = if (peak >= 5.0) (kotlin.math.floor(peak / 5.0) - 1.0) * 5.0 else Double.NaN
             val current = (price / entry - 1.0) * 100.0
-            val target = BASE_TARGET
-            val stop = STOP_LOSS
+            val peak = max(p.optDouble("peakGainPct", 0.0), current)
+            p.put("peakGainPct", peak)
+            val trail = TrailingProfitPolicy.levels(peak)
+            val target = trail?.takeProfitPct ?: BASE_TARGET
+            val stop = trail?.stopGainPct ?: -STOP_LOSS
             val exitReason = PaperExitPolicy.exitReason(
                 currentGainPct = current,
                 takeProfitPct = target,
-                stopLossPct = stop,
-                trailingFloorPct = lock.takeIf { it.isFinite() }
+                stopLossPct = STOP_LOSS,
+                trailingFloorPct = trail?.stopGainPct
             )
-            p.put("sl", entry * (1.0 - stop / 100.0))
+            p.put("trailingActive", trail != null)
+                .put("trailingStep", trail?.step ?: 0)
+                .put("protectedProfitPct", trail?.stopGainPct ?: -STOP_LOSS)
+                .put("sl", entry * (1.0 + stop / 100.0))
                 .put("tp", entry * (1.0 + target / 100.0))
             val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
             val unrealized = notional * current / 100.0
