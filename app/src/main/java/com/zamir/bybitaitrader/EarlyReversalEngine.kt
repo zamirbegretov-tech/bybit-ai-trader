@@ -20,6 +20,10 @@ object EarlyReversalEngine {
     private const val BASE_TARGET = 5.0
     private const val STOP_LOSS = 2.0
 
+    // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
+    // for the scanner's network-heavy candidate analysis.
+    internal val portfolioLock = Any()
+
     data class Candidate(
         val symbol: String,
         val price: Double,
@@ -122,7 +126,7 @@ object EarlyReversalEngine {
         return top
     }
 
-    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long) {
+    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long) = synchronized(portfolioLock) {
         val editor = prefs.edit()
         var balance = prefs.getFloat("balance", START_BALANCE.toFloat()).toDouble()
         var dailyPnl = prefs.getFloat("daily", 0f).toDouble()
