@@ -1161,9 +1161,9 @@ class MainActivity : Activity() {
         section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
             "Демо-капитал: $3 000 • одна позиция: $300 • максимум 3 позиции (до $900 общей экспозиции).\n" +
-            "Take Profit: +5% • остальные правила защиты прибыли без изменений.\n" +
-            "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
-            "Первоначального стоп-лосса нет: каждая позиция может потерять всю выделенную сумму $300. При трёх позициях под риском до $900. Это виртуальная торговля, реальные ордера не отправляются."
+            "До +5%: TP +5% и начальный SL −2%. При достижении +5% позиция не закрывается: защитный SL поднимается до +4%, TP становится ориентиром +7%.\n" +
+            "Каждый следующий +1 п.п. пикового роста поднимает SL на +1 п.п. и TP-ориентир на +2 п.п. Уровни только подтягиваются вверх.\n" +
+            "Позиция закрывается виртуально при касании защитного SL. Контроль идёт по свежим WebSocket-ценам, а не только по очередному сканированию."
         ), blue)
         val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
         section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
@@ -1409,14 +1409,14 @@ class MainActivity : Activity() {
         content.addView(marketRegimeCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("TAKE PROFIT", bodyText(
-            "Цель прибыли по движению цены: ${"%.1f".format(Locale.US, tpPercent)}%. " +
-            "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
-            "Настройка применяется к открытым и новым демо-сделкам."
+            "До +5% действует начальный TP +5% и SL −2%. При +5% позиция не закрывается: включается трейлинг, SL +4%, следующий TP-ориентир +7%. " +
+            "Каждый новый +1 п.п. пикового роста поднимает SL на +1 п.п., а TP-ориентир на +2 п.п. " +
+            "Позиция закрывается по защитному уровню на свежем WebSocket-тике."
         ), green)
         content.addView(action(if (kotlin.math.abs(tpPercent - 5.0f) < 0.001f) "✓ TAKE PROFIT 5% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
             setTakeProfitPercent(5.0f)
         })
-        card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        card("STOP LOSS", bodyText("Начальный стоп: −2% от цены входа. После достижения +5% он переносится в прибыль на +4%; затем повышается на +1 п.п. при каждом новом +1 п.п. пикового роста. Стоп не отодвигается назад. Это виртуальное исполнение по поступающим публичным ценам, а не биржевой stop-order."), red)
         val lastRisk = try { org.json.JSONObject(prefs.getString("lastPortfolioRiskDecision", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
         val riskStatus = if (lastRisk.has("approved")) {
             val state = if (lastRisk.optBoolean("approved")) "ВХОД РАЗРЕШЁН" else "ВХОД ЗАБЛОКИРОВАН"
@@ -1435,7 +1435,7 @@ class MainActivity : Activity() {
             for (i in 0 until positions.length()) {
                 val pos = positions.optJSONObject(i) ?: continue
                 val entry = pos.optDouble("entry")
-                if (entry > 0.0) {
+                if (entry > 0.0 && !pos.optBoolean("trailingActive", false)) {
                     pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, pos.optString("side"), percent.toDouble()))
                 }
             }
@@ -1547,7 +1547,7 @@ class MainActivity : Activity() {
         section("Настройки и информация", "Источники данных и ограничения")
         card("ИСТОЧНИКИ", bodyText("Бесплатные публичные данные Bybit и RSS. Частный API-ключ не требуется."))
         card("ВОЗМОЖНОСТИ", bodyText("Подключены технические сигналы, тестирование стратегий, новостной индекс и радар новых листингов/резких движений."))
-        card("ЧТО ЕЩЁ НЕ ПОДКЛЮЧЕНО", bodyText("Графики TradingView, полноценный order flow, лидерборд трейдеров и настоящий LLM пока не подключены."))
+        card("ЧТО ЕЩЁ НЕ ПОДКЛЮЧЕНО", bodyText("Графики TradingView, лидерборд публичных трейдеров и облачная LLM-модель. Order Flow LIVE и локальный AI Sentinel работают на публичных данных и статистике демо-журнала."))
         card("ФОНОВАЯ РАБОТА", bodyText("Android может задерживать фоновые обновления. При открытом приложении данные обновляются примерно раз в минуту."))
     }
 
