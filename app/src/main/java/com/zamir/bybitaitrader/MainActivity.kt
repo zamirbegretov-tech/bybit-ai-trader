@@ -695,6 +695,8 @@ class MainActivity : Activity() {
         val volSamples = mutableListOf<Double>()
         for (i in 0 until snapshots.length()) {
             val item = snapshots.optJSONObject(i) ?: continue
+            val snapshotAge = now - item.optLong("time", 0L)
+            if (snapshotAge !in 0..7_200_000L) continue
             val closes = item.optJSONArray("closes") ?: continue
             if (closes.length() < 20) continue
             val returns = (1 until closes.length()).mapNotNull { idx ->
