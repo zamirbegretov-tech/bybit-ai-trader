@@ -547,7 +547,8 @@ class MainActivity : Activity() {
             background = cardBg(panel2, 18f)
         }
         welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
-        welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))\n        welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
+        welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))
+        welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
         welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
         content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15) })
         menuItem("◉", "ЛонгиУДНО", "Фаза 1 → подтверждение разворота → сильный сигнал", "ЛонгиУДНО", green)
