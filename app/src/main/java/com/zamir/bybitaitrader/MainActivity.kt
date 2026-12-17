@@ -45,14 +45,15 @@ class MainActivity : Activity() {
     private val scanInProgress = AtomicBoolean(false)
     private val gudinaInProgress = AtomicBoolean(false)
 
-    private val bg = Color.rgb(10, 14, 22)
-    private val panel = Color.rgb(20, 27, 39)
-    private val panel2 = Color.rgb(26, 35, 49)
-    private val white = Color.rgb(242, 246, 250)
-    private val muted = Color.rgb(145, 158, 176)
-    private val green = Color.rgb(20, 190, 130)
-    private val red = Color.rgb(245, 91, 100)
+    private val bg = Color.rgb(11, 14, 17)
+    private val panel = Color.rgb(22, 26, 30)
+    private val panel2 = Color.rgb(31, 37, 43)
+    private val white = Color.rgb(245, 245, 245)
+    private val muted = Color.rgb(132, 142, 156)
+    private val green = Color.rgb(14, 203, 129)
+    private val red = Color.rgb(246, 70, 93)
     private val blue = Color.rgb(73, 142, 255)
+    private val bybitGold = Color.rgb(247, 168, 0)
 
     // The foreground service owns the 5-minute market scan. The Activity only refreshes its UI,
     // avoiding a duplicate API-heavy scan while the app is visible.
@@ -110,7 +111,7 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun cardBg(color: Int = panel, radius: Float = 18f) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius.toInt()).toFloat()
+        setColor(color); cornerRadius = dp(radius.toInt()).toFloat(); setStroke(dp(1), Color.rgb(39, 45, 51))
     }
     private fun label(value: String, size: Float = 14f, color: Int = white, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -127,18 +128,18 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
         }
         val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        backButton = label("‹  МЕНЮ", 14f, green, true).apply {
+        backButton = label("‹  МЕНЮ", 14f, bybitGold, true).apply {
             setPadding(dp(8), dp(10), dp(14), dp(10))
             background = cardBg(panel2, 12f)
             visibility = View.GONE
             setOnClickListener { showTab("Обзор") }
         }
         toolbar.addView(backButton)
-        headerTitle = label("BYBIT  AI TRADER", 20f, white, true)
+        headerTitle = label("BYBIT  |  AI TRADER", 19f, white, true)
         val titleLp = LinearLayout.LayoutParams(0, -2, 1f)
         titleLp.leftMargin = dp(8)
         toolbar.addView(headerTitle, titleLp)
-        val mode = label("● SIGNAL MODE", 11f, green, true).apply {
+        val mode = label("● ДЕМО", 11f, bybitGold, true).apply {
             setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f)
         }
         toolbar.addView(mode)
@@ -168,7 +169,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(7), dp(6), dp(7))
-            setBackgroundColor(Color.rgb(14, 20, 30))
+            setBackgroundColor(Color.rgb(16, 19, 22))
             elevation = dp(12).toFloat()
         }
         root.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(64)))
@@ -416,7 +417,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         val isHome = tab == "Обзор"
         backButton.visibility = if (isHome) View.GONE else View.VISIBLE
-        headerTitle.text = if (isHome) "ЛОНГИ У ДНА" else tab.uppercase(Locale.getDefault())
+        headerTitle.text = if (isHome) "BYBIT  |  AI TRADER" else tab.uppercase(Locale.getDefault())
         renderBottomNav()
         when (tab) {
             "Меню" -> showMenu()
@@ -452,7 +453,7 @@ class MainActivity : Activity() {
         )
         items.forEach { (glyph, title, target) ->
             val selected = currentTab == target || (target == "AI-трейдер" && currentTab == "История")
-            val tint = if (selected) green else muted
+            val tint = if (selected) bybitGold else muted
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -622,7 +623,7 @@ class MainActivity : Activity() {
     }
 
     private fun showOverview() {
-        section("Торговый терминал", "Лонги у дна • автоматический демо-режим • Bybit")
+        section("Обзор рынка", "BYBIT STYLE  •  AI MARKET TERMINAL  •  DEMO")
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val currentBalance = getSharedPreferences("paper", MODE_PRIVATE).getFloat("balance", 3000f)
         val todayPnl = getSharedPreferences("paper", MODE_PRIVATE).getFloat("daily", 0f)
@@ -631,10 +632,10 @@ class MainActivity : Activity() {
         val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", (if (todayPnl >= 0) "+$" else "-$") + "%.2f".format(Locale.US, kotlin.math.abs(todayPnl)), "Закрытая прибыль", if (todayPnl >= 0) green else red)
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
-        card("СОСТОЯНИЕ СИСТЕМЫ", bodyText(status.text.toString()))
+        card("●  СОСТОЯНИЕ РЫНКА", bodyText(status.text.toString()), bybitGold)
         card("ДЕМО-СЧЁТ", account)
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
-        section("Быстрый доступ")
+        section("ИНСТРУМЕНТЫ РЫНКА")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Рынок", "ЛонгиУДНО", "Сканер", "История").forEach { name ->
             val b = action(name) { showTab(name) }
@@ -643,8 +644,8 @@ class MainActivity : Activity() {
         }
         content.addView(quick)
         section("Последние сигналы")
-        card("СИГНАЛЫ РЫНКА", signals, green)
-        card("АКТИВНОСТЬ AI", bodyText("Автоматический анализ рынка включён. Демо-вход $300 выполняется только на подтверждённом этапе разворота. До 3 LONG-позиций одновременно; реальные ордера отключены."))
+        card("СИГНАЛЫ И ВОЗМОЖНОСТИ", signals, bybitGold)
+        card("AI MARKET INTELLIGENCE", bodyText("Система анализирует до 200 активных альткоинов, отслеживает фазы разворота и показывает подтверждение сигнала. Все позиции виртуальные; реальные биржевые ордера отключены."), bybitGold)
         card("РИСК-КОНТРОЛЬ", bodyText("Для «Лонги у дна»: Take Profit 5% • Stop Loss 2% • позиция $300 • максимум 3 позиции. Входы только после подтверждения разворота; все сделки виртуальные."))
     }
 
