@@ -116,6 +116,9 @@ object EarlyReversalEngine {
             .putLong("earlyReversalUpdated", now)
             .apply()
         managePaperPositions(prefs, top, latestPrices, now)
+        // A newly opened paper position must be subscribed immediately, even when it
+        // is outside the scanner's first 25 ranked symbols.
+        BybitPublicStream.updateSymbols(context, symbols)
         return top
     }
 
