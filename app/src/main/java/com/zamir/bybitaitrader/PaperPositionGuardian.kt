@@ -30,6 +30,8 @@ object PaperPositionGuardian {
         if (!symbol.matches(Regex("[A-Z0-9]{2,20}USDT")) ||
             !price.isFinite() || price <= 0.0 ||
             !MarketDataFreshness.isTimestampFresh(exchangeTimestampMs, now)) return
+        // A delayed ticker/trade event must never roll the mark price backwards.
+        if (!MarketEventOrderGuard.accept(symbol, exchangeTimestampMs)) return
 
         // Share only the short portfolio read/write critical section with the scanner.
         // Network-heavy candidate analysis never blocks live WebSocket protection.
