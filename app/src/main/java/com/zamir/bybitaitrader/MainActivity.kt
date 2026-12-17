@@ -1234,14 +1234,43 @@ class MainActivity : Activity() {
         val balance = p.getFloat("balance", 3000f)
         val daily = p.getFloat("daily", 0f)
         val trades = p.getInt("trades", 0)
-        account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Входов: $trades"
+        val livePositionsForPnl = org.json.JSONArray(p.getString("positions", "[]"))
+        var liveUnrealized = 0.0
+        var liveExposure = 0.0
+        for (i in 0 until livePositionsForPnl.length()) {
+            val item = livePositionsForPnl.optJSONObject(i) ?: continue
+            val entryPrice = item.optDouble("entry")
+            val markPrice = item.optDouble("markPrice", entryPrice)
+            val notional = item.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+            if (entryPrice > 0.0 && markPrice > 0.0) liveUnrealized += notional * (markPrice / entryPrice - 1.0)
+            liveExposure += notional
+        }
+        val unrealizedSign = if (liveUnrealized >= 0.0) "+" else "−"
+        account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Открытый P/L: $unrealizedSign$ ${"%.2f".format(Locale.US, kotlin.math.abs(liveUnrealized))}   •   Входов: $trades"
         val openPositions = org.json.JSONArray(p.getString("positions", "[]"))
-        position.text = if (openPositions.length() == 0) "Открытых позиций нет" else
-            (0 until openPositions.length()).mapNotNull { i ->
-                openPositions.optJSONObject(i)?.let { j ->
-                    "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\nВход: ${j.optDouble("entry")}   •   SL: ${j.optDouble("sl")}   •   TP: ${j.optDouble("tp")}"
-                }
-            }.joinToString("\n\n")
+        var floatingPnl = 0.0
+        var floatingNotional = 0.0
+        val positionLines = (0 until openPositions.length()).mapNotNull { i ->
+            openPositions.optJSONObject(i)?.let { j ->
+                val entryPrice = j.optDouble("entry")
+                val markPrice = j.optDouble("markPrice", entryPrice)
+                val notional = j.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+                val gainPct = if (entryPrice > 0.0 && markPrice > 0.0) (markPrice / entryPrice - 1.0) * 100.0 else 0.0
+                val pnlUsd = notional * gainPct / 100.0
+                floatingPnl += pnlUsd
+                floatingNotional += notional
+                val sign = if (gainPct >= 0.0) "+" else ""
+                "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\n" +
+                    "Вход: ${"%.8f".format(Locale.US, entryPrice)} • Текущая: ${"%.8f".format(Locale.US, markPrice)}\n" +
+                    "P/L: $sign${"%.2f".format(Locale.US, gainPct)}%  |  ${if (pnlUsd >= 0) "+" else "−"}${"%.2f".format(Locale.US, kotlin.math.abs(pnlUsd))}\n" +
+                    "SL: ${j.optDouble("sl")} • TP: ${j.optDouble("tp")} (+5%)"
+            }
+        }
+        position.text = if (positionLines.isEmpty()) "Открытых позиций нет" else
+            positionLines.joinToString("\n\n") + "\n\nПЛАВАЮЩИЙ РЕЗУЛЬТАТ: " +
+                (if (floatingPnl >= 0) "+" else "−") + "$" + "%.2f".format(Locale.US, kotlin.math.abs(floatingPnl)) +
+                " (" + (if (floatingNotional > 0.0 && floatingPnl >= 0) "+" else "") +
+                "%.2f".format(Locale.US, if (floatingNotional > 0.0) floatingPnl / floatingNotional * 100.0 else 0.0) + "%)"
         signals.text = p.getString("signals", "Пока нет сигналов") ?: ""
         news.text = "Новостной индекс: ${p.getInt("newsScore", 0)}\n" + (p.getString("news", "Новостей пока нет") ?: "")
         tests.text = p.getString("backtest", "Исторический тест ещё не готов") ?: ""
@@ -1249,7 +1278,11 @@ class MainActivity : Activity() {
         val lines = mutableListOf<String>()
         for (i in history.length() - 1 downTo 0) {
             val x = history.optJSONObject(i) ?: continue
-            lines.add("${x.optString("event")}  ${x.optString("symbol")}  ${x.optString("side")}\nЦена: ${"%.5f".format(Locale.US, x.optDouble("entry"))} • ${x.optString("reason")} • PnL: ${"%.2f".format(Locale.US, x.optDouble("pnl"))}")
+            val realizedPct = x.optDouble("pnlPct", x.optDouble("exitPct", 0.0))
+            val realizedPnl = x.optDouble("pnl")
+            lines.add("${if (x.optString("event") == "CLOSE") "ДЕМО ВЫХОД" else x.optString("event")}  ${x.optString("symbol")}  ${x.optString("side")}\nЦена входа: ${"%.5f".format(Locale.US, x.optDouble("entry"))}" +
+                (if (x.optString("event") == "CLOSE") " • Выход: ${"%.5f".format(Locale.US, x.optDouble("exit"))}" else "") +
+                " • ${x.optString("reason")}\nРезультат: ${if (realizedPnl >= 0) "+" else "−"}${"%.2f".format(Locale.US, kotlin.math.abs(realizedPnl))} (${if (realizedPct >= 0) "+" else ""}${"%.2f".format(Locale.US, realizedPct)}%)")
             if (lines.size >= 10) break
         }
         journal.text = if (lines.isEmpty()) "История пока пуста — ожидаем первые демо-сделки." else lines.joinToString("\n\n")
