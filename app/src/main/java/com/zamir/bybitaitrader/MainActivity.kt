@@ -637,6 +637,7 @@ class MainActivity : Activity() {
             } else "Стакан: НЕТ СВЕЖЕГО SNAPSHOT"
             val tradeLine = if (freshTrades || intel.optBoolean("fresh")) {
                 "CVD 1m/5m/15m: ${"%.3f".format(Locale.US, intel.optDouble("cvd1m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd5m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd15m"))}\n" +
+                    "Buy/Sell 1m: ${"%.2f".format(Locale.US, intel.optDouble("buy1m"))} / ${"%.2f".format(Locale.US, intel.optDouble("sell1m"))} • 5m: ${"%.2f".format(Locale.US, intel.optDouble("buy5m"))} / ${"%.2f".format(Locale.US, intel.optDouble("sell5m"))}\n" +
                     "VWAP 1m/5m: ${"%.8g".format(Locale.US, intel.optDouble("vwap1m"))} / ${"%.8g".format(Locale.US, intel.optDouble("vwap5m"))}"
             } else "Поток сделок: нет свежих агрессивных сделок"
             val events = liquidations.optJSONArray(symbol) ?: org.json.JSONArray()
