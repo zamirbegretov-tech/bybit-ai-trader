@@ -622,8 +622,36 @@ class MainActivity : Activity() {
         card("ВАЖНО", bodyText("Эти данные пока не меняют LONG/SHORT и не открывают сделки. Нет свежих сделок — метрика помечается как устаревшая. Свечной OHLCV не используется как точный профиль объёма."))
     }
 
+    private fun marketTickerStrip(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val tickers = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT").forEach { symbol ->
+            val item = tickers.optJSONObject(symbol)
+            val receivedAt = item?.optLong("_receivedAt", 0L) ?: 0L
+            val fresh = receivedAt > 0L && System.currentTimeMillis() - receivedAt in 0..15_000L
+            val price = if (fresh) item?.optString("lastPrice", "—") ?: "—" else "—"
+            val change = if (fresh) (item?.optString("price24hPcnt", "0")?.toDoubleOrNull() ?: 0.0) * 100.0 else 0.0
+            val tint = if (!fresh) muted else if (change >= 0.0) green else red
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(10), dp(8), dp(10))
+                background = cardBg(panel, 13f)
+                addView(label(symbol.removeSuffix("USDT"), 11f, muted, true))
+                addView(label(price, 14f, white, true))
+                addView(label(if (fresh) (if (change >= 0) "+" else "") + "%.2f%%".format(Locale.US, change) else "нет LIVE", 10f, tint, true))
+            }
+            row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (symbol != "BTCUSDT") leftMargin = dp(6)
+            })
+        }
+        return row
+    }
+
     private fun showOverview() {
         section("Обзор рынка", "BYBIT STYLE  •  AI MARKET TERMINAL  •  DEMO")
+        content.addView(marketTickerStrip(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val currentBalance = getSharedPreferences("paper", MODE_PRIVATE).getFloat("balance", 3000f)
         val todayPnl = getSharedPreferences("paper", MODE_PRIVATE).getFloat("daily", 0f)
