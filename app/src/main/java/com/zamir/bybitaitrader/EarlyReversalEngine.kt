@@ -137,6 +137,15 @@ object EarlyReversalEngine {
         for (i in 0 until positions.length()) {
             val p = positions.optJSONObject(i) ?: continue
             val symbol = p.optString("sym")
+            // While a WebSocket mark is fresh, the slower candle scan must not
+            // overwrite it or close the position using an older candle price.
+            val liveMarkAt = p.optLong("markUpdatedAt", 0L)
+            val liveMarkFresh = p.optString("priceStatus").startsWith("LIVE") &&
+                liveMarkAt > 0L && now >= liveMarkAt && now - liveMarkAt <= 15_000L
+            if (liveMarkFresh) {
+                remaining.put(p)
+                continue
+            }
             val price = prices[symbol]
             if (price == null || price <= 0.0) {
                 // Never execute exits from a stale cached mark when this scan has no fresh candle.
