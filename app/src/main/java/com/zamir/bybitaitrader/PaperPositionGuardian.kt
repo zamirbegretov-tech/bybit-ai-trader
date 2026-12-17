@@ -31,9 +31,9 @@ object PaperPositionGuardian {
             !price.isFinite() || price <= 0.0 ||
             !MarketDataFreshness.isTimestampFresh(exchangeTimestampMs, now)) return
 
-        // EarlyReversalEngine.scan is @Synchronized on the same monitor. This prevents
-        // a WebSocket tick and a five-minute scan from overwriting each other's positions.
-        synchronized(EarlyReversalEngine) {
+        // Share only the short portfolio read/write critical section with the scanner.
+        // Network-heavy candidate analysis never blocks live WebSocket protection.
+        synchronized(EarlyReversalEngine.portfolioLock) {
             val prefs = app.getSharedPreferences("paper", Context.MODE_PRIVATE)
             val positions = try { JSONArray(prefs.getString("positions", "[]") ?: "[]") }
                 catch (_: Exception) { JSONArray() }
