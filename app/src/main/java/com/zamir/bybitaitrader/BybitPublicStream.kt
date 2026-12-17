@@ -46,6 +46,7 @@ object BybitPublicStream {
 
     fun start(context: Context) {
         appContext = context.applicationContext
+        activeSymbols = BybitStreamConfig.normalizeSymbols(openPositionSymbols(context) + activeSymbols)
         if (running.compareAndSet(false, true)) {
             setStatus("Подключение к публичному потоку Bybit…")
             connect()
@@ -55,7 +56,9 @@ object BybitPublicStream {
     /** Update the live universe from the scanner's ranked liquid contracts. */
     fun updateSymbols(context: Context, symbols: List<String>) {
         appContext = context.applicationContext
-        val next = BybitStreamConfig.normalizeSymbols(symbols)
+        // Keep every open paper position subscribed even if it falls outside the current
+        // top-ranked stream selection. Open positions take priority within the 25-topic cap.
+        val next = BybitStreamConfig.normalizeSymbols(openPositionSymbols(context) + symbols)
         val previous = activeSymbols
         if (next == previous) return
         activeSymbols = next
@@ -97,6 +100,17 @@ object BybitPublicStream {
     }
 
     fun activeSymbols(): List<String> = activeSymbols
+
+    private fun openPositionSymbols(context: Context): List<String> {
+        return try {
+            val positions = context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE)
+                .getString("positions", "[]") ?: "[]"
+            val array = JSONArray(positions)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("sym")?.takeIf { it.isNotBlank() }
+            }.distinct()
+        } catch (_: Exception) { emptyList() }
+    }
 
     fun stop() {
         recoveryGeneration.incrementAndGet()
@@ -277,6 +291,8 @@ object BybitPublicStream {
             tradeTime = matchedAt
             val tradeId = trade.optString("i").ifBlank { "$symbol-$matchedAt-$i" }
             engine.add(MarketTrade(tradeId, matchedAt, tradePrice, volume, side == "Buy"), timestamp)
+            // Direct tick-to-position path: profit protection does not wait for the next scan.
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, matchedAt, "publicTrade")
         }
         cvd[symbol] = net
         if (price > 0.0) lastPrice[symbol] = price
@@ -320,7 +336,10 @@ object BybitPublicStream {
         while (keys.hasNext()) { val key = keys.next(); previous.put(key, data.opt(key)) }
         previous.put("_receivedAt", timestamp)
         lastTicker[symbol] = previous
-        previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let { lastPrice[symbol] = it }
+        previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let {
+            lastPrice[symbol] = it
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, it, timestamp, "ticker")
+        }
         lastTradeAt.putIfAbsent(symbol, timestamp)
     }
 
