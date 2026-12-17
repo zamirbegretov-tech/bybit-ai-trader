@@ -1630,7 +1630,7 @@ class MainActivity : Activity() {
                 "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\n" +
                     "Вход: ${"%.8f".format(Locale.US, entryPrice)} • Текущая: ${"%.8f".format(Locale.US, markPrice)}\n" +
                     "P/L: $sign${"%.2f".format(Locale.US, gainPct)}%  |  ${if (pnlUsd >= 0) "+" else "−"}${"%.2f".format(Locale.US, kotlin.math.abs(pnlUsd))}\n" +
-                    "SL: ${j.optDouble("sl")} • TP: ${j.optDouble("tp")} (+5%)"
+                    "SL: ${"%.8g".format(Locale.US, j.optDouble("sl"))} • TP-ориентир: ${"%.8g".format(Locale.US, j.optDouble("tp"))} • трейлинг: ${if (j.optBoolean("trailingActive", false)) "шаг ${j.optInt("trailingStep")}" else "ожидает +5%"}"
             }
         }
         position.text = if (positionLines.isEmpty()) "Открытых позиций нет" else
