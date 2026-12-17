@@ -46,15 +46,19 @@ class MainActivity : Activity() {
     private val scanInProgress = AtomicBoolean(false)
     private val gudinaInProgress = AtomicBoolean(false)
 
-    private val bg = Color.rgb(11, 14, 17)
-    private val panel = Color.rgb(22, 26, 30)
-    private val panel2 = Color.rgb(31, 37, 43)
-    private val white = Color.rgb(245, 245, 245)
-    private val muted = Color.rgb(132, 142, 156)
-    private val green = Color.rgb(14, 203, 129)
-    private val red = Color.rgb(246, 70, 93)
-    private val blue = Color.rgb(73, 142, 255)
-    private val bybitGold = Color.rgb(247, 168, 0)
+    // NEON QUANTUM visual system: deep-space surfaces with restrained electric accents.
+    private val bg = Color.rgb(5, 8, 20)
+    private val panel = Color.rgb(13, 19, 38)
+    private val panel2 = Color.rgb(20, 29, 55)
+    private val white = Color.rgb(240, 247, 255)
+    private val muted = Color.rgb(139, 158, 190)
+    private val green = Color.rgb(0, 245, 174)
+    private val red = Color.rgb(255, 75, 112)
+    private val blue = Color.rgb(0, 207, 255)
+    private val bybitGold = Color.rgb(255, 190, 65)
+    private val violet = Color.rgb(174, 112, 255)
+    private val cyan = Color.rgb(91, 240, 255)
+    private val border = Color.rgb(42, 66, 104)
 
     // The foreground service owns the 5-minute market scan. The Activity only refreshes its UI,
     // avoiding a duplicate API-heavy scan while the app is visible.
@@ -114,8 +118,15 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun cardBg(color: Int = panel, radius: Float = 18f) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius.toInt()).toFloat(); setStroke(dp(1), Color.rgb(39, 45, 51))
+    private fun cardBg(color: Int = panel, radius: Float = 18f, stroke: Int = border) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius.toInt()).toFloat(); setStroke(dp(1), stroke)
+    }
+    private fun heroBg() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.rgb(17, 26, 61), Color.rgb(31, 24, 76), Color.rgb(8, 48, 69))
+    ).apply {
+        cornerRadius = dp(24).toFloat()
+        setStroke(dp(1), Color.rgb(69, 133, 190))
     }
     private fun label(value: String, size: Float = 14f, color: Int = white, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -125,11 +136,19 @@ class MainActivity : Activity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(8, 12, 31), bg, Color.rgb(5, 9, 22)))
+        }
         header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-            setBackgroundColor(bg)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(12, 24, 54), Color.rgb(22, 18, 54), bg)).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(47, 86, 137))
+            }
         }
         val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         backButton = label("‹  МЕНЮ", 14f, bybitGold, true).apply {
@@ -139,12 +158,12 @@ class MainActivity : Activity() {
             setOnClickListener { showTab("Обзор") }
         }
         toolbar.addView(backButton)
-        headerTitle = label("BYBIT  |  AI TRADER", 19f, white, true)
+        headerTitle = label("✦  LONGS UDNO", 19f, cyan, true)
         val titleLp = LinearLayout.LayoutParams(0, -2, 1f)
         titleLp.leftMargin = dp(8)
         toolbar.addView(headerTitle, titleLp)
-        val mode = label("● ДЕМО", 11f, bybitGold, true).apply {
-            setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f)
+        val mode = label("● DEMO LIVE", 10f, green, true).apply {
+            setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f, green)
         }
         toolbar.addView(mode)
         header.addView(toolbar)
@@ -173,7 +192,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(7), dp(6), dp(7))
-            setBackgroundColor(Color.rgb(16, 19, 22))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(10, 17, 38), Color.rgb(22, 17, 49), Color.rgb(9, 22, 39))).apply { setStroke(dp(1), border); cornerRadius = dp(18).toFloat() }
             elevation = dp(12).toFloat()
         }
         root.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(64)))
@@ -190,7 +209,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = cardBg()
+            background = cardBg(panel, 18f, accent ?: border)
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(label(title, 14f, accent ?: white, true))
@@ -209,7 +228,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = cardBg(panel, 16f)
+            background = cardBg(panel2, 16f, accent)
             isClickable = true
             isFocusable = true
             setOnClickListener { safeUi("Нажатие") { onClick() } }
@@ -403,7 +422,10 @@ class MainActivity : Activity() {
     private fun action(textValue: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = textValue; textSize = 12f; isAllCaps = false
-            setTextColor(white); background = cardBg(panel2, 12f)
+            setTextColor(white); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(24, 48, 92), Color.rgb(54, 35, 105))).apply {
+                cornerRadius = dp(12).toFloat(); setStroke(dp(1), cyan)
+            }
             setOnClickListener { onClick() }
         }
 
@@ -481,7 +503,7 @@ class MainActivity : Activity() {
         )
         items.forEach { (glyph, title, target) ->
             val selected = currentTab == target || (target == "AI-трейдер" && currentTab == "История")
-            val tint = if (selected) bybitGold else muted
+            val tint = if (selected) cyan else muted
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -525,7 +547,7 @@ class MainActivity : Activity() {
             background = cardBg(panel2, 18f)
         }
         welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
-        welcome.addView(label("Ищем разворот до импульса", 21f, white, true))
+        welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))\n        welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
         welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
         content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15) })
         menuItem("◉", "ЛонгиУДНО", "Фаза 1 → подтверждение разворота → сильный сигнал", "ЛонгиУДНО", green)
@@ -818,7 +840,7 @@ class MainActivity : Activity() {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(11), dp(10), dp(8), dp(10))
-                background = cardBg(panel, 13f)
+                background = cardBg(panel2, 13f, if (fresh) (if (change >= 0.0) green else red) else border)
                 addView(label(symbol.removeSuffix("USDT"), 11f, muted, true))
                 addView(label(price, 14f, white, true))
                 addView(label(if (fresh) (if (change >= 0) "+" else "") + "%.2f%%".format(Locale.US, change) else "нет LIVE", 10f, tint, true))
@@ -934,7 +956,17 @@ class MainActivity : Activity() {
     }
 
     private fun showOverview() {
-        section("Обзор рынка", "BYBIT STYLE  •  AI MARKET TERMINAL  •  DEMO")
+        section("NEON QUANTUM TERMINAL", "ЛОНГИ У ДНА  •  INSTITUTIONAL MARKET INTELLIGENCE")
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = heroBg()
+        }
+        hero.addView(label("✦  СИСТЕМА АКТИВНА", 11f, cyan, true))
+        hero.addView(label("ОХОТА НА РАЗВОРОТЫ", 23f, white, true))
+        hero.addView(label("TOP-200 ALTCOINS  •  LIVE ORDER FLOW  •  AI SENTINEL", 10f, green, true))
+        hero.addView(label("Демо-счёт под защитой алгоритма. Только виртуальные сделки.", 11f, Color.rgb(194, 211, 240)))
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         content.addView(marketTickerStrip(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val currentBalance = getSharedPreferences("paper", MODE_PRIVATE).getFloat("balance", 3000f)
