@@ -694,6 +694,8 @@ class MainActivity : Activity() {
         var losses = 0
         var net = 0.0
         var totalPct = 0.0
+        val phaseResults = linkedMapOf<Int, MutableList<Double>>()
+        val symbolResults = linkedMapOf<String, Double>()
         for (i in 0 until history.length()) {
             val item = history.optJSONObject(i) ?: continue
             if (item.optString("event") != "CLOSE") continue
@@ -701,6 +703,10 @@ class MainActivity : Activity() {
             val pnl = item.optDouble("pnl")
             net += pnl
             totalPct += item.optDouble("pnlPct")
+            val phase = item.optInt("entryPhase", 0)
+            if (phase > 0) phaseResults.getOrPut(phase) { mutableListOf() }.add(pnl)
+            val symbol = item.optString("symbol", "—")
+            symbolResults[symbol] = (symbolResults[symbol] ?: 0.0) + pnl
             if (pnl > 0.000001) wins++ else if (pnl < -0.000001) losses++
         }
         val winRate = if (closed > 0) wins * 100.0 / closed else 0.0
@@ -711,6 +717,16 @@ class MainActivity : Activity() {
             "Среднее движение на сделку: ${"%+.2f".format(Locale.US, avgPct)}%\n" +
             "Агент собирает исходы и причины входа, чтобы оценивать фильтры на фактической демо-выборке."
         ), blue)
+        val phaseReport = phaseResults.entries.sortedBy { it.key }.joinToString("\n") { entry ->
+            val count = entry.value.size
+            val phaseWins = entry.value.count { it > 0.000001 }
+            val rate = if (count > 0) phaseWins * 100.0 / count else 0.0
+            "Этап ${entry.key}: ${phaseWins}/$count прибыльных • win rate ${"%.1f".format(Locale.US, rate)}%"
+        }.ifBlank { "Новые записи уже будут сохранять этап и силу сигнала; старые сделки не содержат этих полей." }
+        val coinReport = symbolResults.entries.sortedByDescending { it.value }.take(3).joinToString("\n") { entry ->
+            "${entry.key}: ${if (entry.value >= 0) "+" else ""}${"%.2f".format(Locale.US, entry.value)} USDT"
+        }.ifBlank { "Недостаточно закрытых сделок для рейтинга монет." }
+        card("ОБУЧЕНИЕ ПО ЭТАПАМ ВХОДА", bodyText("$phaseReport\n\nСуммарный результат по монетам:\n$coinReport"), blue)
 
         val recommendation = when {
             closed < 10 -> "Пока мало закрытых сделок ($closed/10). Продолжаем собирать статистику; менять правила по маленькой выборке опасно."
@@ -1669,7 +1685,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         handler.removeCallbacks(loop)
-        handler.postDelayed(loop, 60_000)
+        handler.postDelayed(loop, 2_000L)
     }
 
     override fun onStop() {
