@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var headerTitle: TextView
     private lateinit var status: TextView
     private lateinit var bottomNav: LinearLayout
+    private lateinit var mainScroll: ScrollView
     private lateinit var account: TextView
     private lateinit var position: TextView
     private lateinit var signals: TextView
@@ -161,13 +162,13 @@ class MainActivity : Activity() {
         header.addView(status)
         root.addView(header)
 
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        mainScroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(24))
         }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        mainScroll.addView(content)
+        root.addView(mainScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1678,7 +1679,11 @@ class MainActivity : Activity() {
             if (decisionLines.size >= 48) break
         }
         decisions.text = if (decisionLines.isEmpty()) "Пока нет сохранённых решений. После сканирования здесь появятся сигналы с объяснениями и графиками." else decisionLines.joinToString("\\n")
-        if (content.childCount > 0) showTab(currentTab)
+        if (content.childCount > 0) {
+            val savedScroll = if (::mainScroll.isInitialized) mainScroll.scrollY else 0
+            showTab(currentTab)
+            if (::mainScroll.isInitialized) mainScroll.post { mainScroll.scrollTo(0, savedScroll) }
+        }
     }
 
     @Suppress("DEPRECATION")
