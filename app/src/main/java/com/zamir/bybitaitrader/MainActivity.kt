@@ -220,19 +220,31 @@ class MainActivity : Activity() {
 
     private fun priceChart(values: List<Double>, entry: Double = 0.0, stop: Double = 0.0, target: Double = 0.0): View {
         return object : View(this) {
-            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; strokeWidth = dp(2).toFloat(); style = Paint.Style.STROKE }
-            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(1).toFloat(); style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
-            private val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; strokeWidth = dp(1).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
+            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; strokeWidth = dp(2).toFloat(); style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+            private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(43, 51, 59); strokeWidth = dp(1).toFloat() }
+            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(1).toFloat(); style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(7f, 6f), 0f) }
+            private val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; strokeWidth = dp(1).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f) }
+            private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; style = Paint.Style.FILL }
+            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = dp(9).toFloat(); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                if (values.size < 2) return
-                val left = dp(5).toFloat(); val right = width - dp(5).toFloat()
-                val top = dp(8).toFloat(); val bottom = height - dp(8).toFloat()
-                val levels = listOf(entry, stop, target).filter { it > 0 }
-                val lo = minOf(values.minOrNull() ?: 0.0, levels.minOrNull() ?: Double.MAX_VALUE)
-                val hi = maxOf(values.maxOrNull() ?: 1.0, levels.maxOrNull() ?: 0.0)
-                val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+                if (values.size < 2) {
+                    canvas.drawText("Недостаточно свечей для графика", dp(8).toFloat(), height / 2f, textPaint)
+                    return
+                }
+                val left = dp(8).toFloat(); val right = width - dp(8).toFloat()
+                val top = dp(13).toFloat(); val bottom = height - dp(17).toFloat()
+                val levels = listOf(entry, stop, target).filter { it.isFinite() && it > 0.0 }
+                val rawLo = minOf(values.minOrNull() ?: 0.0, levels.minOrNull() ?: Double.MAX_VALUE)
+                val rawHi = maxOf(values.maxOrNull() ?: 1.0, levels.maxOrNull() ?: 0.0)
+                val padding = ((rawHi - rawLo) * 0.08).coerceAtLeast(kotlin.math.abs(rawHi) * 0.0005).coerceAtLeast(0.00000001)
+                val lo = rawLo - padding; val hi = rawHi + padding
+                val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
                 fun y(v: Double) = bottom - (((v - lo) / span).toFloat() * (bottom - top))
+                for (i in 0..4) {
+                    val gy = top + (bottom - top) * i / 4f
+                    canvas.drawLine(left, gy, right, gy, grid)
+                }
                 if (entry > 0) canvas.drawLine(left, y(entry), right, y(entry), entryPaint)
                 if (stop > 0) canvas.drawLine(left, y(stop), right, y(stop), guide)
                 if (target > 0) canvas.drawLine(left, y(target), right, y(target), guide)
@@ -241,9 +253,19 @@ class MainActivity : Activity() {
                     val x = left + (right - left) * index / (values.size - 1).toFloat()
                     if (index == 0) path.moveTo(x, y(value)) else path.lineTo(x, y(value))
                 }
+                val fill = Path(path).apply { lineTo(right, bottom); lineTo(left, bottom); close() }
+                val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    shader = android.graphics.LinearGradient(0f, top, 0f, bottom, Color.argb(65, 73, 142, 255), Color.argb(0, 73, 142, 255), android.graphics.Shader.TileMode.CLAMP)
+                }
+                canvas.drawPath(fill, areaPaint)
                 canvas.drawPath(path, line)
+                val lastX = right; val lastY = y(values.last())
+                canvas.drawCircle(lastX, lastY, dp(4).toFloat(), dot)
+                canvas.drawText("ПОСЛЕДНЯЯ", left, dp(9).toFloat(), textPaint)
+                canvas.drawText(String.format(Locale.US, "%.7g", values.last()), left, height - dp(2).toFloat(), textPaint)
             }
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(150)) }
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(190)) }
     }
 
     private fun jsonValues(array: org.json.JSONArray?): List<Double> =
