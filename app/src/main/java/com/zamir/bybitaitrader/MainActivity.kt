@@ -671,6 +671,107 @@ class MainActivity : Activity() {
         return row
     }
 
+    private fun marketRegimeCard(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val tickers = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        fun freshChange(symbol: String): Double? {
+            val item = tickers.optJSONObject(symbol) ?: return null
+            val age = now - item.optLong("_receivedAt", 0L)
+            if (age !in 0..15_000L) return null
+            return item.optString("price24hPcnt").toDoubleOrNull()?.times(100.0)
+        }
+        val altChanges = mutableListOf<Double>()
+        val keys = tickers.keys()
+        while (keys.hasNext()) {
+            val symbol = keys.next()
+            if (!symbol.endsWith("USDT") || symbol in setOf("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT")) continue
+            val item = tickers.optJSONObject(symbol) ?: continue
+            val age = now - item.optLong("_receivedAt", 0L)
+            if (age !in 0..15_000L) continue
+            item.optString("price24hPcnt").toDoubleOrNull()?.let { altChanges.add(it * 100.0) }
+        }
+        val snapshots = try { org.json.JSONArray(prefs.getString("marketSnapshots", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        val volSamples = mutableListOf<Double>()
+        for (i in 0 until snapshots.length()) {
+            val item = snapshots.optJSONObject(i) ?: continue
+            val closes = item.optJSONArray("closes") ?: continue
+            if (closes.length() < 20) continue
+            val returns = (1 until closes.length()).mapNotNull { idx ->
+                val previous = closes.optDouble(idx - 1); val current = closes.optDouble(idx)
+                if (previous > 0.0 && current > 0.0) kotlin.math.ln(current / previous) else null
+            }
+            if (returns.size < 18) continue
+            val mean = returns.average()
+            val variance = returns.map { (it - mean) * (it - mean) }.average()
+            val estimate24hPct = kotlin.math.sqrt(variance.coerceAtLeast(0.0)) * kotlin.math.sqrt(96.0) * 100.0
+            if (estimate24hPct.isFinite()) volSamples.add(estimate24hPct)
+        }
+        val realizedVol = volSamples.sorted().let { sorted -> if (sorted.isEmpty()) null else sorted[sorted.size / 2] }
+        val breadth = if (altChanges.isEmpty()) null else altChanges.count { it > 0.0 }.toDouble() / altChanges.size * 100.0
+        val decision = MarketRegimeClassifier.classify(MarketRegimeInput(freshChange("BTCUSDT"), freshChange("ETHUSDT"), breadth, realizedVol))
+        val labelText = when (decision.regime) {
+            MarketRegime.RISK_ON -> "RISK ON • БЫЧИЙ РЕЖИМ"
+            MarketRegime.RISK_OFF -> "RISK OFF • ЗАЩИТНЫЙ РЕЖИМ"
+            MarketRegime.MIXED -> "MIXED • СМЕШАННЫЙ РЫНОК"
+            MarketRegime.HIGH_VOLATILITY -> "HIGH VOLATILITY • ВЫСОКАЯ ВОЛАТИЛЬНОСТЬ"
+            MarketRegime.INSUFFICIENT_DATA -> "НЕДОСТАТОЧНО ДАННЫХ"
+        }
+        val tint = when (decision.regime) {
+            MarketRegime.RISK_ON -> green
+            MarketRegime.RISK_OFF, MarketRegime.HIGH_VOLATILITY -> red
+            MarketRegime.MIXED -> bybitGold
+            MarketRegime.INSUFFICIENT_DATA -> muted
+        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(label(labelText, 14f, tint, true))
+        body.addView(scoreMeter("УВЕРЕННОСТЬ КЛАССИФИКАЦИИ", decision.confidencePct, 100, tint))
+        body.addView(label(decision.reason, 12f, Color.rgb(205, 215, 227)))
+        val btc = freshChange("BTCUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val eth = freshChange("ETHUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val breadthText = breadth?.let { String.format(Locale.US, "%.1f%%", it) } ?: "нет LIVE"
+        val volText = realizedVol?.let { String.format(Locale.US, "%.2f%%", it) } ?: "нет расчёта"
+        body.addView(label("BTC 24ч: $btc  •  ETH 24ч: $eth", 11f, muted))
+        body.addView(label("Растущие альткоины: $breadthText  •  Оценка волатильности 24ч: $volText", 11f, muted))
+        body.addView(label("Это контекст рынка, не прогноз цены и пока не блокирует/разрешает демо-входы.", 10f, muted))
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardBg(panel, 16f)
+            addView(label("РЫНОЧНЫЙ РЕЖИМ", 12f, bybitGold, true))
+            addView(body)
+        }
+    }
+
+    private fun portfolioExposureCard(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val balance = prefs.getFloat("balance", 3000f).toDouble().coerceAtLeast(0.0)
+        val positions = try { org.json.JSONArray(prefs.getString("positions", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        var exposure = 0.0
+        var floating = 0.0
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val notional = p.optDouble("notional", 300.0).takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            val entry = p.optDouble("entry")
+            val mark = p.optDouble("markPrice", entry)
+            exposure += notional
+            if (entry > 0.0 && mark > 0.0) floating += notional * (mark / entry - 1.0)
+        }
+        val pct = if (balance > 0.0) exposure / balance * 100.0 else 0.0
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(label("Экспозиция: $" + "%.2f".format(Locale.US, exposure) + " / $" + "%.2f".format(Locale.US, balance), 13f, white, true))
+        body.addView(scoreMeter("ИСПОЛЬЗОВАНО ЛИМИТА 30%", pct.toInt(), 30, if (pct >= 30.0) red else bybitGold))
+        body.addView(label("Открытых позиций: " + positions.length() + "/3  •  Плавающий P/L: " + (if (floating >= 0) "+$" else "-$") + "%.2f".format(Locale.US, kotlin.math.abs(floating)), 12f, if (floating >= 0) green else red))
+        body.addView(label("Свободный лимит экспозиции: $" + "%.2f".format(Locale.US, (balance * 0.30 - exposure).coerceAtLeast(0.0)), 11f, muted))
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardBg(panel, 16f)
+            addView(label("ЭКСПОЗИЦИЯ И РИСК ПОРТФЕЛЯ", 12f, bybitGold, true))
+            addView(body)
+        }
+    }
+
     private fun showOverview() {
         section("Обзор рынка", "BYBIT STYLE  •  AI MARKET TERMINAL  •  DEMO")
         content.addView(marketTickerStrip(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -683,6 +784,8 @@ class MainActivity : Activity() {
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
         card("●  СОСТОЯНИЕ РЫНКА", bodyText(status.text.toString()), bybitGold)
+        content.addView(marketRegimeCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("ДЕМО-СЧЁТ", account)
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         section("ИНСТРУМЕНТЫ РЫНКА")
@@ -1162,6 +1265,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
         val tpPercent = prefs.getFloat("tpPercent", 5.0f)
         card("ТЕКУЩИЙ СЧЁТ", account)
+        content.addView(marketRegimeCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("TAKE PROFIT", bodyText(
             "Цель прибыли по движению цены: ${"%.1f".format(Locale.US, tpPercent)}%. " +
             "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
