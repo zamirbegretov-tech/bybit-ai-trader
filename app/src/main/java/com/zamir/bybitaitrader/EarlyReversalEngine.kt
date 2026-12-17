@@ -153,15 +153,22 @@ object EarlyReversalEngine {
             )
             p.put("sl", entry * (1.0 - stop / 100.0))
                 .put("tp", entry * (1.0 + target / 100.0))
+            val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
+            val unrealized = notional * current / 100.0
+            p.put("markPrice", price).put("markUpdatedAt", now)
+                .put("unrealizedPnl", unrealized).put("unrealizedPnlPct", current)
             if (exitReason != null) {
-                val pnl = POSITION_USD * current / 100.0
+                // Paper exit is booked at the first fresh scan price that confirms the threshold.
+                val pnl = notional * current / 100.0
                 balance += pnl
-                history.put(JSONObject().put("event", if (pnl >= 0) "DEMO ЗАКРЫТИЕ +" else "DEMO ЗАКРЫТИЕ")
+                val dailyPnl = prefs.getFloat("daily", 0f).toDouble() + pnl
+                editor.putFloat("daily", dailyPnl.toFloat())
+                history.put(JSONObject().put("event", "CLOSE")
                     .put("symbol", symbol).put("side", "LONG").put("entry", entry).put("exit", price)
-                    .put("pnl", pnl).put("reason", exitReason)
-                    .put("time", now))
+                    .put("qty", p.optDouble("qty", notional / entry)).put("notional", notional)
+                    .put("pnl", pnl).put("pnlPct", current).put("exitPct", current)
+                    .put("reason", exitReason).put("time", now))
             } else {
-                p.put("markPrice", price).put("unrealizedPnl", POSITION_USD * current / 100.0)
                 remaining.put(p)
             }
         }
