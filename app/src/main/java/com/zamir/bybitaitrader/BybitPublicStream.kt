@@ -397,6 +397,8 @@ object BybitPublicStream {
             intelligenceJson.put(symbol, JSONObject()
                 .put("cvd1m", snapshot.oneMinute.cvd).put("cvd5m", snapshot.fiveMinutes.cvd)
                 .put("cvd15m", snapshot.fifteenMinutes.cvd)
+                .put("buy1m", snapshot.oneMinute.buyVolume).put("sell1m", snapshot.oneMinute.sellVolume)
+                .put("buy5m", snapshot.fiveMinutes.buyVolume).put("sell5m", snapshot.fiveMinutes.sellVolume)
                 .put("vwap1m", snapshot.oneMinute.vwap).put("vwap5m", snapshot.fiveMinutes.vwap)
                 .put("vwap15m", snapshot.fifteenMinutes.vwap)
                 .put("poc", snapshot.pointOfControl ?: JSONObject.NULL)
