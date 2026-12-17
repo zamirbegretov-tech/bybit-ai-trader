@@ -112,6 +112,11 @@ object PaperPositionGuardian {
                         .put("pnlPct", currentGain)
                         .put("exitPct", currentGain)
                         .put("reason", "$exitReason • выход по свежему WebSocket-тику")
+                        .put("entryPhase", position.optInt("entryPhase", 0))
+                        .put("entryScore", position.optInt("entryScore", 0))
+                        .put("entryVolumeRatio", position.optDouble("entryVolumeRatio", 0.0))
+                        .put("entryMove5m", position.optDouble("entryMove5m", 0.0))
+                        .put("entryMove15m", position.optDouble("entryMove15m", 0.0))
                         .put("source", source)
                         .put("time", now))
                     closed = true
