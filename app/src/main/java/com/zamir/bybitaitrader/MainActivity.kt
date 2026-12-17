@@ -66,7 +66,9 @@ class MainActivity : Activity() {
                     status.text = "ТОП-200 альткоинов • последнее сканирование $time"
                 }
                 render()
-                val delay = if (currentTab == "Ордер флоу" || currentTab == "AI Sentinel") 2_000L else 60_000L
+                val liveTab = currentTab == "Ордер флоу" || currentTab == "AI Sentinel" ||
+                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История"
+                val delay = if (liveTab) 2_000L else 60_000L
                 handler.postDelayed(this, delay)
             }
         }
