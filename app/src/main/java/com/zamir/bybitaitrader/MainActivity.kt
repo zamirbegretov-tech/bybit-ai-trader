@@ -852,6 +852,45 @@ class MainActivity : Activity() {
         else -> "Повышенная волатильность"
     }
 
+    private fun signalCard(
+        symbol: String, status: String, subtitle: String, price: Double, change24h: Double,
+        score: Int, rsi: Double, volumeRatio: Double, accent: Int, onClick: () -> Unit
+    ) {
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = cardBg(panel, 17f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { safeUi("Карточка сигнала $symbol") { onClick() } }
+        }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label(symbol, 17f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val tag = label(status, 10f, accent, true).apply {
+            setPadding(dp(8), dp(5), dp(8), dp(5)); background = cardBg(panel2, 12f)
+        }
+        top.addView(tag)
+        shell.addView(top)
+        shell.addView(label(subtitle, 11f, muted).apply { setPadding(0, dp(3), 0, dp(7)) })
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun metric(name: String, value: String, tint: Int = white): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(7), dp(5), dp(7))
+            background = cardBg(panel2, 11f)
+            addView(label(name, 9f, muted, true))
+            addView(label(value, 13f, tint, true))
+        }
+        val priceText = if (price > 0.0) String.format(Locale.US, "%.7g", price) else "—"
+        metrics.addView(metric("ЦЕНА", priceText), LinearLayout.LayoutParams(0, -2, 1.15f))
+        metrics.addView(metric("24Ч", String.format(Locale.US, "%+.2f%%", change24h), if (change24h >= 0) green else red), LinearLayout.LayoutParams(0, -2, 0.8f).apply { leftMargin = dp(6) })
+        metrics.addView(metric("RSI", String.format(Locale.US, "%.1f", rsi)), LinearLayout.LayoutParams(0, -2, 0.65f).apply { leftMargin = dp(6) })
+        metrics.addView(metric("ОБЪЁМ", String.format(Locale.US, "x%.1f", volumeRatio)), LinearLayout.LayoutParams(0, -2, 0.75f).apply { leftMargin = dp(6) })
+        shell.addView(metrics)
+        shell.addView(scoreMeter("СИЛА ПОДТВЕРЖДЕНИЯ", score, 100, accent))
+        shell.addView(label("Открыть полный разбор  ›", 11f, accent, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, 0) })
+        content.addView(shell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+    }
+
     private fun showGudina() {
         section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
@@ -912,9 +951,17 @@ class MainActivity : Activity() {
                 val price = item.optDouble("price")
                 val change = item.optDouble("change24h")
                 val subtitle = "${"%.8f".format(Locale.US, price)} USDT • 24ч ${"%+.2f".format(Locale.US, change)}% • оценка ${item.optInt("score")}/100\n$kind • RSI ${"%.1f".format(Locale.US, item.optDouble("rsi"))}"
-                clickableCard(symbol + " • " + gudinaStatusLabel(statusKey), subtitle, tint) {
-                    showGudinaDetail(item)
-                }
+                signalCard(
+                    symbol = symbol,
+                    status = gudinaStatusLabel(statusKey),
+                    subtitle = kind,
+                    price = price,
+                    change24h = change,
+                    score = item.optInt("score"),
+                    rsi = item.optDouble("rsi"),
+                    volumeRatio = item.optDouble("volumeRatio"),
+                    accent = tint
+                ) { showGudinaDetail(item) }
             }
         }
         val upward = (0 until candidates.length()).mapNotNull { candidates.optJSONObject(it) }
@@ -923,7 +970,11 @@ class MainActivity : Activity() {
             section("СИЛЬНЫЕ ДВИЖЕНИЯ ВВЕРХ")
             upward.forEach { item ->
                 val subtitle = "24ч ${"%+.2f".format(Locale.US, item.optDouble("change24h"))}% • объём x${"%.1f".format(Locale.US, item.optDouble("volumeRatio"))} • не догонять без нового сетапа"
-                clickableCard(item.optString("symbol") + " • ИМПУЛЬС", subtitle, green) { showGudinaDetail(item) }
+                signalCard(
+                    symbol = item.optString("symbol"), status = "ИМПУЛЬС", subtitle = "Сильное движение вверх • не догонять без нового сетапа",
+                    price = item.optDouble("price"), change24h = item.optDouble("change24h"), score = item.optInt("score"),
+                    rsi = item.optDouble("rsi"), volumeRatio = item.optDouble("volumeRatio"), accent = green
+                ) { showGudinaDetail(item) }
             }
         }
         card("КАК ЧИТАТЬ РАДАР", bodyText(
