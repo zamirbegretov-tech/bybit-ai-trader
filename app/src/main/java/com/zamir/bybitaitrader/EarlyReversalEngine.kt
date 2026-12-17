@@ -122,6 +122,7 @@ object EarlyReversalEngine {
     private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long) {
         val editor = prefs.edit()
         var balance = prefs.getFloat("balance", START_BALANCE.toFloat()).toDouble()
+        var dailyPnl = prefs.getFloat("daily", 0f).toDouble()
         val positions = JSONArray(prefs.getString("positions", "[]"))
         val history = JSONArray(prefs.getString("history", "[]"))
         val prices = latestPrices
@@ -161,7 +162,7 @@ object EarlyReversalEngine {
                 // Paper exit is booked at the first fresh scan price that confirms the threshold.
                 val pnl = notional * current / 100.0
                 balance += pnl
-                val dailyPnl = prefs.getFloat("daily", 0f).toDouble() + pnl
+                dailyPnl += pnl
                 editor.putFloat("daily", dailyPnl.toFloat())
                 history.put(JSONObject().put("event", "CLOSE")
                     .put("symbol", symbol).put("side", "LONG").put("entry", entry).put("exit", price)
