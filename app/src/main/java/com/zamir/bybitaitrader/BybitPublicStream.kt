@@ -199,6 +199,7 @@ object BybitPublicStream {
             topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
             topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
             topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
+            topic.startsWith("kline.") -> handleKline(topic, root, timestamp)
         }
         persistIfDue(timestamp)
     }
