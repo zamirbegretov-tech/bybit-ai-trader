@@ -66,7 +66,8 @@ class MainActivity : Activity() {
                     status.text = "ТОП-200 альткоинов • последнее сканирование $time"
                 }
                 render()
-                handler.postDelayed(this, 60_000L)
+                val delay = if (currentTab == "Ордер флоу" || currentTab == "AI Sentinel") 2_000L else 60_000L
+                handler.postDelayed(this, delay)
             }
         }
     }
@@ -448,6 +449,8 @@ class MainActivity : Activity() {
             "Тепловая карта" -> showHeatmap()
             "Ликвидации" -> showLiquidations()
             "Стакан" -> showOrderBook()
+            "Ордер флоу" -> showOrderFlow()
+            "AI Sentinel" -> showSentinel()
             "Микроструктура" -> showMarketStructure()
             "AI-трейдер" -> showAi()
             "Гибридный скальпинг" -> showHybrid()
@@ -520,12 +523,14 @@ class MainActivity : Activity() {
         }
         welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
         welcome.addView(label("Ищем разворот до импульса", 21f, white, true))
-        welcome.addView(label("Без демо-сделок и без автоматических биржевых ордеров.", 12f, muted))
+        welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
         content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15) })
         menuItem("◉", "ЛонгиУДНО", "Фаза 1 → подтверждение разворота → сильный сигнал", "ЛонгиУДНО", green)
         menuItem("⌁", "Рынок", "Публичные котировки и структура Bybit", "Рынок", blue)
         menuItem("▦", "Тепловая карта", "Сила и динамика ликвидных USDT-альткоинов", "Тепловая карта", green)
         menuItem("⇵", "Ликвидации", "Публичные потоки ликвидаций LONG и SHORT", "Ликвидации", red)
+        menuItem("≋", "Order Flow", "Стакан, агрессивные сделки, CVD и дисбаланс в LIVE", "Ордер флоу", blue)
+        menuItem("◈", "AI Trading Sentinel", "Онлайн-защита позиций, журнал и статистическое обучение", "AI Sentinel", green)
         menuItem("≋", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
@@ -589,6 +594,140 @@ class MainActivity : Activity() {
         val header = "LIVE • обновлено " + ((now - updated) / 1000L) + " сек. назад"
         return header + if (rows.isEmpty()) "\nПоток активен, ожидаем данные выбранного раздела." else "\n" + rows.joinToString("\n")
     }
+    private fun showOrderFlow() {
+        section("ORDER FLOW • LIVE", "Стакан + реальные агрессивные сделки + ликвидации • публичный поток Bybit")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val streamStatus = prefs.getString("liveMarketStreamStatus", "Поток ещё не запущен") ?: "Поток ещё не запущен"
+        val streamAt = prefs.getLong("liveMarketUpdatedAt", 0L)
+        val streamAge = if (streamAt > 0L && now >= streamAt) ((now - streamAt) / 1000L).toString() + " сек. назад" else "нет времени обновления"
+        card("СОСТОЯНИЕ ПОТОКА", bodyText("$streamStatus\nПоследнее сообщение: $streamAge\nПодписано инструментов: ${BybitPublicStream.activeSymbols().size}"), blue)
+
+        fun readObject(key: String) = try { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val books = readObject("liveOrderBookMetrics")
+        val tickers = readObject("liveMarketTickers")
+        val flows = readObject("liveTradeFlow")
+        val intelligence = readObject("liveMarketIntelligence")
+        val liquidations = readObject("liveLiquidations")
+        val symbols = (BybitPublicStream.activeSymbols() + run {
+            val positions = try { org.json.JSONArray(prefs.getString("positions", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+            (0 until positions.length()).mapNotNull { positions.optJSONObject(it)?.optString("sym")?.takeIf { value -> value.isNotBlank() } }
+        }).distinct().take(25)
+        var rendered = 0
+        symbols.forEach { symbol ->
+            val book = books.optJSONObject(symbol) ?: org.json.JSONObject()
+            val ticker = tickers.optJSONObject(symbol) ?: org.json.JSONObject()
+            val flow = flows.optJSONObject(symbol) ?: org.json.JSONObject()
+            val intel = intelligence.optJSONObject(symbol) ?: org.json.JSONObject()
+            val tickerAge = now - ticker.optLong("_receivedAt", 0L)
+            val bookAge = now - book.optLong("updatedAt", 0L)
+            val tradeAge = now - flow.optLong("lastTradeAt", 0L)
+            val price = ticker.optString("lastPrice", flow.optString("lastPrice", "—"))
+            val freshTicker = tickerAge in 0..15_000L
+            val freshBook = bookAge in 0..5_000L
+            val freshTrades = tradeAge in 0..15_000L
+            val bookLine = if (freshBook) {
+                "Bid/Ask: ${"%.8g".format(Locale.US, book.optDouble("bestBid"))} / ${"%.8g".format(Locale.US, book.optDouble("bestAsk"))}\n" +
+                    "Спред: ${"%.4f".format(Locale.US, book.optDouble("spreadPct"))}% • дисбаланс: ${"%+.1f".format(Locale.US, book.optDouble("imbalance") * 100.0)}%\n" +
+                    "Глубина Bid/Ask: ${"%.2f".format(Locale.US, book.optDouble("bidDepth"))} / ${"%.2f".format(Locale.US, book.optDouble("askDepth"))} • microprice: ${"%.8g".format(Locale.US, book.optDouble("microprice"))}"
+            } else "Стакан: НЕТ СВЕЖЕГО SNAPSHOT"
+            val tradeLine = if (freshTrades || intel.optBoolean("fresh")) {
+                "CVD 1m/5m/15m: ${"%.3f".format(Locale.US, intel.optDouble("cvd1m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd5m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd15m"))}\n" +
+                    "VWAP 1m/5m: ${"%.8g".format(Locale.US, intel.optDouble("vwap1m"))} / ${"%.8g".format(Locale.US, intel.optDouble("vwap5m"))}"
+            } else "Поток сделок: нет свежих агрессивных сделок"
+            val events = liquidations.optJSONArray(symbol) ?: org.json.JSONArray()
+            var longLiquidations = 0.0
+            var shortLiquidations = 0.0
+            var recentEvents = 0
+            for (i in 0 until events.length()) {
+                val event = events.optJSONObject(i) ?: continue
+                if (now - event.optLong("time", 0L) !in 0..900_000L) continue
+                recentEvents++
+                if (event.optString("positionSide") == "LONG") longLiquidations += event.optDouble("value")
+                if (event.optString("positionSide") == "SHORT") shortLiquidations += event.optDouble("value")
+            }
+            val liveTag = if (freshTicker && (freshBook || freshTrades)) "LIVE" else "ЧАСТИЧНО / STALE"
+            val body = "Цена: $price • ${if (freshTicker) "тикер LIVE" else "тикер устарел"}\n$bookLine\n$tradeLine\n" +
+                "Ликвидации 15m: LONG ≈ ${"%.0f".format(Locale.US, longLiquidations)} • SHORT ≈ ${"%.0f".format(Locale.US, shortLiquidations)} • событий $recentEvents"
+            card("$symbol • $liveTag", bodyText(body), if (liveTag == "LIVE") green else muted)
+            rendered++
+        }
+        if (rendered == 0) card("ОЖИДАНИЕ ПОТОКА", bodyText("Подключаем публичный поток. Открой приложение и дождись подписки Bybit."))
+        card("КАК ИСПОЛЬЗУЕТСЯ ORDER FLOW", bodyText(
+            "Стакан показывает видимые лимитные заявки, а publicTrade — уже исполненные сделки. CVD считает перевес агрессивных покупок и продаж. Для оценки импульса мы сопоставляем стакан с фактическим потоком сделок и изменением цены. Отображаемая глубина не доказывает намерения участников: заявки могут быть сняты."
+        ))
+        content.addView(action("↻  ОБНОВИТЬ ЭКРАН") { showTab("Ордер флоу") })
+    }
+
+    private fun showSentinel() {
+        section("AI TRADING SENTINEL", "Онлайн-сопровождение демо-позиций • контроль риска • журнал обучения")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val streamStatus = prefs.getString("liveMarketStreamStatus", "Поток не запущен") ?: "Поток не запущен"
+        val lastTick = prefs.getLong("guardianLastTickAt", 0L)
+        val guardianFresh = lastTick > 0L && now - lastTick in 0..15_000L
+        val lastTickText = if (lastTick > 0L) java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(lastTick)) else "пока не было"
+        val guardianText = "Состояние: ${prefs.getString("guardianStatus", "Ожидает открытых позиций") ?: "Ожидает открытых позиций"}\n" +
+            "WebSocket: $streamStatus\n" +
+            "Последний тик по позиции: $lastTickText • ${if (guardianFresh) "СВЕЖИЙ" else "нет свежего тика"}\n" +
+            "Последний инструмент: ${prefs.getString("guardianLastSymbol", "—") ?: "—"} • цена ${prefs.getString("guardianLastPrice", "—") ?: "—"}\n" +
+            "Обработано обновлений: ${prefs.getLong("guardianTickCount", 0L)} • источник: ${prefs.getString("guardianLastSource", "—") ?: "—"}"
+        card("POSITION GUARDIAN", bodyText(guardianText), if (guardianFresh) green else blue)
+
+        val positions = try { org.json.JSONArray(prefs.getString("positions", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+        if (positions.length() == 0) card("ОТКРЫТЫЕ ДЕМО-ПОЗИЦИИ", bodyText("Сейчас открытых виртуальных позиций нет. Guardian будет сопровождать каждую позицию сразу после её открытия."))
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val gain = p.optDouble("unrealizedPnlPct", 0.0)
+            val trail = p.optBoolean("trailingActive", false)
+            val body = "Вход: ${"%.8g".format(Locale.US, p.optDouble("entry"))} • цена: ${"%.8g".format(Locale.US, p.optDouble("markPrice", p.optDouble("entry")))}\n" +
+                "P/L: ${"%+.2f".format(Locale.US, gain)}% • пик: ${"%+.2f".format(Locale.US, p.optDouble("peakGainPct"))}%\n" +
+                "Защитный SL: ${"%.8g".format(Locale.US, p.optDouble("sl"))} • следующий TP-ориентир: ${"%.8g".format(Locale.US, p.optDouble("tp"))}\n" +
+                "Трейлинг: ${if (trail) "АКТИВЕН • шаг ${p.optInt("trailingStep")}" else "ожидает +5%"} • ${p.optString("priceStatus", "нет статуса")}"
+            card("${p.optString("sym")} • ${p.optString("side")}", bodyText(body), if (gain >= 0.0) green else red)
+        }
+
+        val history = try { org.json.JSONArray(prefs.getString("history", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+        var closed = 0
+        var wins = 0
+        var losses = 0
+        var net = 0.0
+        var totalPct = 0.0
+        for (i in 0 until history.length()) {
+            val item = history.optJSONObject(i) ?: continue
+            if (item.optString("event") != "CLOSE") continue
+            closed++
+            val pnl = item.optDouble("pnl")
+            net += pnl
+            totalPct += item.optDouble("pnlPct")
+            if (pnl > 0.000001) wins++ else if (pnl < -0.000001) losses++
+        }
+        val winRate = if (closed > 0) wins * 100.0 / closed else 0.0
+        val avgPct = if (closed > 0) totalPct / closed else 0.0
+        card("СТАТИСТИЧЕСКОЕ ОБУЧЕНИЕ", bodyText(
+            "Закрытых демо-сделок: $closed • прибыльных: $wins • убыточных: $losses\n" +
+            "Win rate: ${"%.1f".format(Locale.US, winRate)}% • суммарный P/L: ${if (net >= 0) "+" else ""}${"%.2f".format(Locale.US, net)} USDT\n" +
+            "Среднее движение на сделку: ${"%+.2f".format(Locale.US, avgPct)}%\n" +
+            "Агент собирает исходы и причины входа, чтобы оценивать фильтры на фактической демо-выборке."
+        ), blue)
+
+        val recommendation = when {
+            closed < 10 -> "Пока мало закрытых сделок ($closed/10). Продолжаем собирать статистику; менять правила по маленькой выборке опасно."
+            winRate < 40.0 -> "Есть гипотеза для проверки: усилить подтверждение потока покупок и исключить входы при широком спреде. Сначала сравнить на истории и в демо, не менять правила автоматически."
+            net > 0.0 -> "Текущая выборка положительная. Следующий шаг — проверить устойчивость по разным рыночным режимам и на новых демо-сделках."
+            else -> "Результат выборки пока слабый. Разделить сделки по рыночному режиму, спреду и CVD, затем проверить фильтры отдельно в Strategy Lab."
+        }
+        card("РЕКОМЕНДАЦИЯ SENTINEL", bodyText(recommendation), green)
+        card("КАК ИМЕННО ОН «УЧИТСЯ»", bodyText(
+            "Это бесплатный локальный агент статистики и правил, а не облачная нейросеть с автоматическим обучением весов. Он анализирует журнал входов/выходов, прибыльность и условия рынка, формирует проверяемые гипотезы и предлагает доработки. Он не меняет стратегию и не снимает защитные ограничения без твоего решения."
+        ))
+        card("ЗАЩИТНЫЕ ПРАВИЛА", bodyText(
+            "До +5%: TP +5%, SL −2%. При достижении +5%: TP-ориентир +7%, защитный SL +4%. Каждый следующий +1 п.п. пикового роста поднимает SL на +1 п.п. и TP-ориентир на +2 п.п. Уровни только подтягиваются вверх. Контроль срабатывает на каждом принятом свежем WebSocket-событии по позиции."
+        ), green)
+        content.addView(action("↻  ОБНОВИТЬ SENTINEL") { showTab("AI Sentinel") })
+    }
+
     private fun showHeatmap() {
         section("Тепловая карта рынка", "Относительная сила и активность USDT-контрактов Bybit")
         card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveMarketTickers")))
