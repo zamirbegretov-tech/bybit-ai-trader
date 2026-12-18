@@ -197,8 +197,8 @@ object EarlyReversalEngine {
                 .put("adaptiveFlowWeak", adaptive.flowWeak)
                 .put("adaptiveReason", adaptive.reason)
                 .put("sl", adaptive.stopPrice)
-                .remove("tp")
                 .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
+            p.remove("tp")
             val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
             val unrealized = notional * current / 100.0
             p.put("markPrice", price).put("markUpdatedAt", now)
