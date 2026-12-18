@@ -25,6 +25,8 @@ object BybitPublicStream {
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val recoveryGeneration = AtomicLong(0L)
+    private val lastMessageAt = AtomicLong(0L)
+    private val reconnectPending = AtomicBoolean(false)
     private val bookLocks = ConcurrentHashMap<String, Any>()
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val books = ConcurrentHashMap<String, BybitOrderBook>()
@@ -101,6 +103,19 @@ object BybitPublicStream {
 
     fun activeSymbols(): List<String> = activeSymbols
 
+    /** Fresh in-memory WebSocket order book; returns null when the stream/book is stale. */
+    fun liveOrderBookMetrics(symbol: String, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? {
+        if (!running.get() || !connected) return null
+        return books[symbol]?.metrics(nowMs = nowMs)
+    }
+
+    /** Rolling aggressor flow from the publicTrade WebSocket; returns null until fresh trades arrive. */
+    fun liveMarketIntelligence(symbol: String, nowMs: Long = System.currentTimeMillis()): MarketIntelligenceSnapshot? {
+        if (!running.get() || !connected) return null
+        val price = lastPrice[symbol]?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        return intelligence[symbol]?.snapshot(nowMs, (price * 0.0005).coerceAtLeast(1e-8))
+    }
+
     private fun openPositionSymbols(context: Context): List<String> {
         return try {
             val positions = context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE)
@@ -116,6 +131,8 @@ object BybitPublicStream {
         recoveryGeneration.incrementAndGet()
         running.set(false)
         connected = false
+        reconnectPending.set(false)
+        lastMessageAt.set(0L)
         heartbeat?.cancel(false); heartbeat = null
         reconnect?.cancel(false); reconnect = null
         socket?.close(1000, "service stopped")
@@ -138,6 +155,8 @@ object BybitPublicStream {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
                 reconnectAttempt = 0
+                reconnectPending.set(false)
+                lastMessageAt.set(System.currentTimeMillis())
                 connected = true
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
                 val args = JSONArray()
@@ -150,11 +169,22 @@ object BybitPublicStream {
                 activeSymbols.forEach { requestBookRecovery(it) }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
-                    if (running.get()) webSocket.send(JSONObject().put("op", "ping").toString())
+                    if (!running.get() || !connected) return@scheduleAtFixedRate
+                    val silenceMs = System.currentTimeMillis() - lastMessageAt.get()
+                    if (silenceMs > 45_000L) {
+                        connected = false
+                        scheduleReconnect("Нет ответа на heartbeat ${silenceMs / 1000}s")
+                        webSocket.cancel()
+                    } else if (!webSocket.send(JSONObject().put("op", "ping").toString())) {
+                        connected = false
+                        scheduleReconnect("Не удалось отправить heartbeat")
+                        webSocket.cancel()
+                    }
                 }, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                lastMessageAt.set(System.currentTimeMillis())
                 try { handleMessage(JSONObject(text)) }
                 catch (error: Exception) { Log.w(TAG, "Не удалось разобрать сообщение Bybit", error) }
             }
@@ -179,10 +209,14 @@ object BybitPublicStream {
     private fun scheduleReconnect(reason: String) {
         if (!running.get()) return
         setStatus("$reason • повторное подключение")
+        if (!reconnectPending.compareAndSet(false, true)) return
         reconnect?.cancel(false)
         val base = BybitStreamConfig.reconnectDelayMs(reconnectAttempt++)
         val delay = (base + Random.nextLong(0L, (base / 4L).coerceAtLeast(1L))).coerceAtMost(BybitStreamConfig.MAX_RECONNECT_DELAY_MS)
-        reconnect = scheduler.schedule({ connect() }, delay, TimeUnit.MILLISECONDS)
+        reconnect = scheduler.schedule({
+            reconnectPending.set(false)
+            connect()
+        }, delay, TimeUnit.MILLISECONDS)
     }
 
     private fun handleMessage(root: JSONObject) {
