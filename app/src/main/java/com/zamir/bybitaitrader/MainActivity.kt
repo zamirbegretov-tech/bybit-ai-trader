@@ -710,8 +710,9 @@ class MainActivity : Activity() {
             val trail = p.optBoolean("trailingActive", false)
             val body = "Вход: ${"%.8g".format(Locale.US, p.optDouble("entry"))} • цена: ${"%.8g".format(Locale.US, p.optDouble("markPrice", p.optDouble("entry")))}\n" +
                 "P/L: ${"%+.2f".format(Locale.US, gain)}% • пик: ${"%+.2f".format(Locale.US, p.optDouble("peakGainPct"))}%\n" +
-                "Защитный SL: ${"%.8g".format(Locale.US, p.optDouble("sl"))} • следующий TP-ориентир: ${"%.8g".format(Locale.US, p.optDouble("tp"))}\n" +
-                "Трейлинг: ${if (trail) "АКТИВЕН • шаг ${p.optInt("trailingStep")}" else "ожидает +5%"} • ${p.optString("priceStatus", "нет статуса")}"
+                "Защитный SL: ${"%.8g".format(Locale.US, p.optDouble("sl"))} • тейк: динамический, без фиксированного потолка\n" +
+                "Трейлинг: ${if (trail) "АКТИВЕН • шаг ${p.optInt("trailingStep")}" else "ожидает +1.5%"} • ${p.optString("priceStatus", "нет статуса")}\n" +
+                "Защитник: ${p.optString("adaptiveReason", "Ожидает активации")}"
             card("${p.optString("sym")} • ${p.optString("side")}", bodyText(body), if (gain >= 0.0) green else red)
         }
 
