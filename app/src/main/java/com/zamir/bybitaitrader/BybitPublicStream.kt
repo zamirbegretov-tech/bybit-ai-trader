@@ -293,7 +293,7 @@ object BybitPublicStream {
             val tradeId = trade.optString("i").ifBlank { "$symbol-$matchedAt-$i" }
             engine.add(MarketTrade(tradeId, matchedAt, tradePrice, volume, side == "Buy"), timestamp)
             // Direct tick-to-position path: profit protection does not wait for the next scan.
-            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, matchedAt, "publicTrade")
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, timestamp, "publicTrade")
         }
         cvd[symbol] = net
         if (price > 0.0) lastPrice[symbol] = price
