@@ -856,45 +856,8 @@ class MainActivity : Activity() {
 
     private fun marketRegimeCard(): View {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val tickers = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
-        fun freshChange(symbol: String): Double? {
-            val item = tickers.optJSONObject(symbol) ?: return null
-            val age = now - item.optLong("_receivedAt", 0L)
-            if (age !in 0..15_000L) return null
-            return item.optString("price24hPcnt").toDoubleOrNull()?.times(100.0)
-        }
-        val altChanges = mutableListOf<Double>()
-        val keys = tickers.keys()
-        while (keys.hasNext()) {
-            val symbol = keys.next()
-            if (!symbol.endsWith("USDT") || symbol in setOf("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT")) continue
-            val item = tickers.optJSONObject(symbol) ?: continue
-            val age = now - item.optLong("_receivedAt", 0L)
-            if (age !in 0..15_000L) continue
-            item.optString("price24hPcnt").toDoubleOrNull()?.let { altChanges.add(it * 100.0) }
-        }
-        val snapshots = try { org.json.JSONArray(prefs.getString("marketSnapshots", "[]")) } catch (_: Exception) { org.json.JSONArray() }
-        val volSamples = mutableListOf<Double>()
-        for (i in 0 until snapshots.length()) {
-            val item = snapshots.optJSONObject(i) ?: continue
-            val snapshotAge = now - item.optLong("time", 0L)
-            if (snapshotAge !in 0..7_200_000L) continue
-            val closes = item.optJSONArray("closes") ?: continue
-            if (closes.length() < 20) continue
-            val returns = (1 until closes.length()).mapNotNull { idx ->
-                val previous = closes.optDouble(idx - 1); val current = closes.optDouble(idx)
-                if (previous > 0.0 && current > 0.0) kotlin.math.ln(current / previous) else null
-            }
-            if (returns.size < 18) continue
-            val mean = returns.average()
-            val variance = returns.map { (it - mean) * (it - mean) }.average()
-            val estimate24hPct = kotlin.math.sqrt(variance.coerceAtLeast(0.0)) * kotlin.math.sqrt(96.0) * 100.0
-            if (estimate24hPct.isFinite()) volSamples.add(estimate24hPct)
-        }
-        val realizedVol = volSamples.sorted().let { sorted -> if (sorted.isEmpty()) null else sorted[sorted.size / 2] }
-        val breadth = if (altChanges.isEmpty()) null else altChanges.count { it > 0.0 }.toDouble() / altChanges.size * 100.0
-        val decision = MarketRegimeClassifier.classify(MarketRegimeInput(freshChange("BTCUSDT"), freshChange("ETHUSDT"), breadth, realizedVol))
+        val snapshot = MarketRegimeContextEngine.evaluate(prefs)
+        val decision = snapshot.decision
         val labelText = when (decision.regime) {
             MarketRegime.RISK_ON -> "RISK ON • БЫЧИЙ РЕЖИМ"
             MarketRegime.RISK_OFF -> "RISK OFF • ЗАЩИТНЫЙ РЕЖИМ"
@@ -912,13 +875,13 @@ class MainActivity : Activity() {
         body.addView(label(labelText, 14f, tint, true))
         body.addView(scoreMeter("УВЕРЕННОСТЬ КЛАССИФИКАЦИИ", decision.confidencePct, 100, tint))
         body.addView(label(decision.reason, 12f, Color.rgb(205, 215, 227)))
-        val btc = freshChange("BTCUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
-        val eth = freshChange("ETHUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
-        val breadthText = breadth?.let { String.format(Locale.US, "%.1f%%", it) } ?: "нет LIVE"
-        val volText = realizedVol?.let { String.format(Locale.US, "%.2f%%", it) } ?: "нет расчёта"
+        val btc = snapshot.btcChangePct?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val eth = snapshot.ethChangePct?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val breadthText = snapshot.advancingAltcoinPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "нет LIVE"
+        val volText = snapshot.realizedVolatilityPct?.let { String.format(Locale.US, "%.2f%%", it) } ?: "нет расчёта"
         body.addView(label("BTC 24ч: $btc  •  ETH 24ч: $eth", 11f, muted))
         body.addView(label("Растущие альткоины: $breadthText  •  Оценка волатильности 24ч: $volText", 11f, muted))
-        body.addView(label("Это контекст рынка, не прогноз цены и пока не блокирует/разрешает демо-входы.", 10f, muted))
+        body.addView(label(if (decision.permitsNewLongs) "Режим разрешает новые демо-LONG при прохождении остальных фильтров." else "ЗАЩИТА: новые демо-LONG заблокированы до подтверждения благоприятного режима и свежих данных.", 10f, if (decision.permitsNewLongs) green else red))
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(13), dp(15), dp(13))
