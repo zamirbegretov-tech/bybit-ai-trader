@@ -302,6 +302,8 @@ object EarlyReversalEngine {
                     editor.putString("lastEntryBlockedReason", riskDecision.reason)
                 }
             }
+        } else if (enabled && !regime.decision.permitsNewLongs && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
+            editor.putString("lastEntryBlockedReason", "РЫНОЧНЫЙ ФИЛЬТР: ${regime.decision.regime.name} • ${regime.decision.reason}")
         }
         editor.putFloat("balance", balance.toFloat())
             .putString("positions", remaining.toString())
