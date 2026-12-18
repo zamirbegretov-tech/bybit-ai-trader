@@ -36,7 +36,10 @@ object EarlyReversalEngine {
         val reason: String,
         val flowEvidenceScore: Int = 0,
         val flowEvidenceComplete: Boolean = false,
-        val flowEvidenceReason: String = "LIVE Order Flow ожидается"
+        val flowEvidenceReason: String = "LIVE Order Flow ожидается",
+        val entryQualityApproved: Boolean = false,
+        val entryQualityReason: String = "Ожидаем строгую проверку ликвидности",
+        val liquidityTrapScore: Int = 0
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -110,9 +113,13 @@ object EarlyReversalEngine {
                 val liveBook = BybitPublicStream.liveOrderBookMetrics(symbol, now)
                 val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol, now)
                 val flowEvidence = ReversalFlowEvidenceScorer.evaluate(liveBook, liveFlow, last.close, now)
+                val liquidity = LiquidityTrapDetector.evaluate(liveBook, liveFlow, last.close, now)
+                val quality = LongEntryQualityGate.evaluate(phase, flowEvidence, liquidity)
                 Candidate(
                     symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason,
-                    flowEvidence.score, flowEvidence.isComplete, flowEvidence.reason
+                    flowEvidence.score, flowEvidence.isComplete,
+                    flowEvidence.reason + " • " + liquidity.reason,
+                    quality.approved, quality.reason, liquidity.penalty
                 )
             } catch (_: Exception) { null }
         }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
@@ -127,7 +134,10 @@ object EarlyReversalEngine {
                     .put("reason", x.reason)
                     .put("flowEvidenceScore", x.flowEvidenceScore)
                     .put("flowEvidenceComplete", x.flowEvidenceComplete)
-                    .put("flowEvidenceReason", x.flowEvidenceReason)) }
+                    .put("flowEvidenceReason", x.flowEvidenceReason)
+                    .put("entryQualityApproved", x.entryQualityApproved)
+                    .put("entryQualityReason", x.entryQualityReason)
+                    .put("liquidityTrapScore", x.liquidityTrapScore)) }
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()
@@ -231,7 +241,11 @@ object EarlyReversalEngine {
         if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
         if (enabled && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
             val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
-            val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
+            val entry = candidates.firstOrNull { it.phase >= 2 && it.entryQualityApproved && !openSymbols.contains(it.symbol) }
+            if (entry == null) {
+                val rejected = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
+                editor.putString("lastEntryBlockedReason", rejected?.entryQualityReason ?: "Нет кандидата с подтверждённым разворотом и полным LIVE Order Flow")
+            }
             if (entry != null && balance >= POSITION_USD) {
                 val openRiskPositions = (0 until remaining.length()).mapNotNull { index ->
                     remaining.optJSONObject(index)?.let { position ->
@@ -272,11 +286,14 @@ object EarlyReversalEngine {
                         .put("entryPhase", entry.phase).put("entryScore", entry.score)
                         .put("entryVolumeRatio", entry.volumeRatio)
                         .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
+                        .put("entryQualityApproved", entry.entryQualityApproved)
+                        .put("entryQualityReason", entry.entryQualityReason)
+                        .put("liquidityTrapScore", entry.liquidityTrapScore)
                         .put("mode", "PAPER").put("status", "Открыта демо"))
                     tradesToday++
                     history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
                         .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                        .put("reason", "Риск-контроль разрешил вход: ${riskDecision.reason}. ${entry.reason}").put("time", now))
+                        .put("reason", "Строгий LIVE-фильтр пройден: ${entry.entryQualityReason}. Портфель: ${riskDecision.reason}. ${entry.reason}").put("time", now))
                 } else {
                     editor.putString("lastEntryBlockedReason", riskDecision.reason)
                 }
