@@ -239,7 +239,11 @@ object EarlyReversalEngine {
         val savedDay = prefs.getLong("demoDay", day)
         var tradesToday = if (savedDay == day) prefs.getInt("demoTradesToday", 0) else 0
         if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
-        if (enabled && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
+        val regime = MarketRegimeContextEngine.evaluate(prefs, now)
+        editor.putString("lastEntryMarketRegime", regime.decision.regime.name)
+            .putString("lastEntryMarketRegimeReason", regime.decision.reason)
+            .putLong("lastEntryMarketRegimeUpdatedAt", regime.updatedAtMs)
+        if (enabled && regime.decision.permitsNewLongs && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
             val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
             val entry = candidates.firstOrNull { it.phase >= 2 && it.entryQualityApproved && !openSymbols.contains(it.symbol) }
             if (entry == null) {
