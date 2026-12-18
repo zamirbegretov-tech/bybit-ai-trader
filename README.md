@@ -17,6 +17,17 @@
 - External services are restricted to free public endpoints/RSS. No paid news or LLM subscription is used. A real LLM is not connected because a permanently free, reliable inference service cannot be assumed.
 - Demo mode runs autonomously when the app scan executes; Android WorkManager is not a guaranteed 24/7 scheduler. Keep the app available and network-connected for more frequent scans.
 
+## Adaptive Multi-Layer Profit Guardian (0.10.23)
+
+- Paper-only, open-ended profit management: no fixed take-profit closes the position.
+- Initial protective stop remains at -2% until the best observed gain reaches +1.5%.
+- After activation, the stop locks at least +0.10% and can only move upward.
+- The trailing distance uses confirmed 1-minute ATR (14 true ranges) and a confirmed recent swing low when fresh, gap-free candle data is available.
+- Baseline ATR distance is 2.0x; it tightens to 1.65x when fresh 1-minute sell flow and negative order-book imbalance agree, and to 1.35x when 5-minute sell flow confirms as well.
+- Missing or stale market data never creates a false flow signal; the minimum locked-profit floor remains, and the UI reports why the guardian is operating conservatively.
+- The scanner fallback and tick-driven WebSocket guardian share the same exit policy. No exchange orders are submitted.
+- These parameters are experimental defaults, not a proven profitable strategy; compare on out-of-sample paper results including fees and slippage before any real-money use.
+
 ## Partially implemented / pending validation
 - Bybit V5 public linear WebSocket is integrated for tickers, public trades, order-book depth 50, liquidation events, and 1m/5m klines. The scanner evaluates up to 200 altcoins, while the live stream subscribes to up to 25 symbols at a time and prioritizes open paper positions.
 - Live order-book metrics include best bid/ask, spread, depth imbalance and microprice. Public-trade intelligence calculates rolling 1m/5m/15m CVD, buy/sell volume, VWAP and an approximate volume-profile POC. Order-book snapshots are bootstrapped/recovered through the public REST endpoint; stale books are rejected.
