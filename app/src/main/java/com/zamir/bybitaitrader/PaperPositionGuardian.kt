@@ -65,32 +65,44 @@ object PaperPositionGuardian {
                 val currentGain = (price / entry - 1.0) * 100.0
                 val previousPeak = position.optDouble("peakGainPct", 0.0)
                 val peak = max(previousPeak, currentGain)
-                val levels = TrailingProfitPolicy.levels(peak)
-                val target = levels?.takeProfitPct ?: INITIAL_TARGET_PCT
-                val protected = levels?.stopGainPct ?: -INITIAL_STOP_PCT
-                val stopPrice = entry * (1.0 + protected / 100.0)
-                val targetPrice = entry * (1.0 + target / 100.0)
-                if (levels != null &&
-                    (position.optInt("trailingStep", -1) != levels.step ||
-                     kotlin.math.abs(position.optDouble("sl") - stopPrice) > entry * 1e-10)) {
-                    changedTrail = true
-                }
+                val peakPrice = max(position.optDouble("peakPrice", entry * (1.0 + previousPeak / 100.0)), price)
+                val adaptive = AdaptiveProfitPolicy.evaluate(
+                    entryPrice = entry,
+                    currentPrice = price,
+                    peakPrice = peakPrice,
+                    previousStopPrice = position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)),
+                    candles = BybitPublicStream.liveCandleSeries(symbol, now),
+                    book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
+                    flow = BybitPublicStream.liveMarketIntelligence(symbol, now),
+                    nowMs = now
+                )
+                val protected = adaptive.stopGainPct
+                val stopPrice = adaptive.stopPrice
+                if (position.optBoolean("trailingActive", false) != adaptive.active ||
+                    kotlin.math.abs(position.optDouble("sl") - stopPrice) > entry * 1e-10 ||
+                    position.optInt("trailingStep", -1) != adaptive.step) changedTrail = true
 
                 val exitReason = PaperExitPolicy.exitReason(
                     currentGainPct = currentGain,
-                    takeProfitPct = INITIAL_TARGET_PCT,
+                    takeProfitPct = null,
                     stopLossPct = INITIAL_STOP_PCT,
-                    trailingFloorPct = levels?.stopGainPct
+                    trailingFloorPct = if (adaptive.active) protected else null
                 )
                 val notional = position.optDouble("notional", POSITION_USD)
                     .takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
                 val unrealized = notional * currentGain / 100.0
                 position.put("peakGainPct", peak)
-                    .put("trailingActive", levels != null)
-                    .put("trailingStep", levels?.step ?: 0)
+                    .put("peakPrice", peakPrice)
+                    .put("trailingActive", adaptive.active)
+                    .put("trailingStep", adaptive.step)
                     .put("protectedProfitPct", protected)
+                    .put("adaptiveAtrPct", adaptive.atrPct ?: JSONObject.NULL)
+                    .put("adaptiveAtrMultiplier", adaptive.multiplier)
+                    .put("adaptiveFlowWeak", adaptive.flowWeak)
+                    .put("adaptiveReason", adaptive.reason)
                     .put("sl", stopPrice)
-                    .put("tp", targetPrice)
+                    .remove("tp")
+                    .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
                     .put("markPrice", price)
                     .put("markUpdatedAt", now)
                     .put("unrealizedPnl", unrealized)
