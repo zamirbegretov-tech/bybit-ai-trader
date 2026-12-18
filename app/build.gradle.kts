@@ -9,8 +9,8 @@ android {
         applicationId = "com.zamir.bybitaitrader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.10.21"
+        versionCode = 39
+        versionName = "0.10.22"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
