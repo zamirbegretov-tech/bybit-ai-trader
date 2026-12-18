@@ -17,7 +17,7 @@
 - External services are restricted to free public endpoints/RSS. No paid news or LLM subscription is used. A real LLM is not connected because a permanently free, reliable inference service cannot be assumed.
 - Demo mode runs autonomously when the app scan executes; Android WorkManager is not a guaranteed 24/7 scheduler. Keep the app available and network-connected for more frequent scans.
 
-## Not implemented yet
+## Partially implemented / pending validation
 - Bybit V5 public linear WebSocket is integrated for tickers, public trades, order-book depth 50, liquidation events, and 1m/5m klines. The scanner evaluates up to 200 altcoins, while the live stream subscribes to up to 25 symbols at a time and prioritizes open paper positions.
 - Live order-book metrics include best bid/ask, spread, depth imbalance and microprice. Public-trade intelligence calculates rolling 1m/5m/15m CVD, buy/sell volume, VWAP and an approximate volume-profile POC. Order-book snapshots are bootstrapped/recovered through the public REST endpoint; stale books are rejected.
 - Hybrid entry scoring consumes fresh WebSocket book and aggressor-trade data. It fails closed when the book is older than its freshness window, trade flow is stale, or too few trades are available. Open interest and funding remain contextual REST inputs.
