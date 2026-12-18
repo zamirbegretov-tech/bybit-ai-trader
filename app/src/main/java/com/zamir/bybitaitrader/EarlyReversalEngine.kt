@@ -33,7 +33,10 @@ object EarlyReversalEngine {
         val move15m: Double,
         val volumeRatio: Double,
         val fromLowPct: Double,
-        val reason: String
+        val reason: String,
+        val flowEvidenceScore: Int = 0,
+        val flowEvidenceComplete: Boolean = false,
+        val flowEvidenceReason: String = "LIVE Order Flow ожидается"
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -104,7 +107,13 @@ object EarlyReversalEngine {
                     (if (phase == 3) "Сильный сигнал: EMA9 выше EMA21, объёмное ускорение и положительный импульс. " else "Разворот подтверждается: ") + "Возврат выше EMA9 и локального максимума, объём ${"%.2f".format(Locale.US, volumeRatio)}×. Отрыв от локального минимума ${"%.2f".format(Locale.US, fromLow)}%."
                 else
                     "Наблюдаем: снижение ${"%.2f".format(Locale.US, decline)}%, возможное истощение продавцов. Подтверждения входа пока нет."
-                Candidate(symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason)
+                val liveBook = BybitPublicStream.liveOrderBookMetrics(symbol, now)
+                val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol, now)
+                val flowEvidence = ReversalFlowEvidenceScorer.evaluate(liveBook, liveFlow, last.close, now)
+                Candidate(
+                    symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason,
+                    flowEvidence.score, flowEvidence.isComplete, flowEvidence.reason
+                )
             } catch (_: Exception) { null }
         }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
             .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
@@ -115,7 +124,10 @@ object EarlyReversalEngine {
                     .put("symbol", x.symbol).put("price", x.price).put("phase", x.phase)
                     .put("score", x.score).put("move5m", x.move5m).put("move15m", x.move15m)
                     .put("volumeRatio", x.volumeRatio).put("fromLowPct", x.fromLowPct)
-                    .put("reason", x.reason)) }
+                    .put("reason", x.reason)
+                    .put("flowEvidenceScore", x.flowEvidenceScore)
+                    .put("flowEvidenceComplete", x.flowEvidenceComplete)
+                    .put("flowEvidenceReason", x.flowEvidenceReason)) }
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()
