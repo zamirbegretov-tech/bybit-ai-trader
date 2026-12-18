@@ -116,6 +116,14 @@ object BybitPublicStream {
         return intelligence[symbol]?.snapshot(nowMs, (price * 0.0005).coerceAtLeast(1e-8))
     }
 
+    /** Fresh 1-minute candle history for ATR and confirmed swing-structure calculations. */
+    fun liveCandleSeries(symbol: String, nowMs: Long = System.currentTimeMillis()): CandleSeriesSnapshot? {
+        if (!running.get() || !connected) return null
+        val snapshot = candleStores["$symbol:1"]?.snapshot(nowMs, 120_000L) ?: return null
+        if (!snapshot.isFresh || snapshot.hasGap) return null
+        return snapshot
+    }
+
     private fun openPositionSymbols(context: Context): List<String> {
         return try {
             val positions = context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE)
