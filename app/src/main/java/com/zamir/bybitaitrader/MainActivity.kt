@@ -1232,6 +1232,9 @@ class MainActivity : Activity() {
                     " • 15m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move15m")) +
                     " • объём x" + String.format(Locale.US, "%.2f", item.optDouble("volumeRatio")) +
                     "\n" + item.optString("reason") +
+                    "\nLIVE Order Flow: " + item.optInt("flowEvidenceScore") + "/25 • " +
+                    (if (item.optBoolean("flowEvidenceComplete")) "полные данные" else "данные неполные") +
+                    "\n" + item.optString("flowEvidenceReason", "LIVE Order Flow ещё не собран для этой монеты.") +
                     if (phase >= 2) "\nДемо-вход: $300, только виртуально." else "\nВхода нет: ждём подтверждение."
                 card(title, bodyText(detail), if (phase >= 2) green else muted)
             }
