@@ -171,20 +171,34 @@ object EarlyReversalEngine {
             val current = (price / entry - 1.0) * 100.0
             val peak = max(p.optDouble("peakGainPct", 0.0), current)
             p.put("peakGainPct", peak)
-            val trail = TrailingProfitPolicy.levels(peak)
-            val target = trail?.takeProfitPct ?: BASE_TARGET
-            val stop = trail?.stopGainPct ?: -STOP_LOSS
+            val peakPrice = max(p.optDouble("peakPrice", entry * (1.0 + p.optDouble("peakGainPct", 0.0) / 100.0)), price)
+            val adaptive = AdaptiveProfitPolicy.evaluate(
+                entryPrice = entry,
+                currentPrice = price,
+                peakPrice = peakPrice,
+                previousStopPrice = p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)),
+                candles = BybitPublicStream.liveCandleSeries(symbol, now),
+                book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
+                flow = BybitPublicStream.liveMarketIntelligence(symbol, now),
+                nowMs = now
+            )
             val exitReason = PaperExitPolicy.exitReason(
                 currentGainPct = current,
-                takeProfitPct = target,
+                takeProfitPct = null,
                 stopLossPct = STOP_LOSS,
-                trailingFloorPct = trail?.stopGainPct
+                trailingFloorPct = if (adaptive.active) adaptive.stopGainPct else null
             )
-            p.put("trailingActive", trail != null)
-                .put("trailingStep", trail?.step ?: 0)
-                .put("protectedProfitPct", trail?.stopGainPct ?: -STOP_LOSS)
-                .put("sl", entry * (1.0 + stop / 100.0))
-                .put("tp", entry * (1.0 + target / 100.0))
+            p.put("peakPrice", peakPrice)
+                .put("trailingActive", adaptive.active)
+                .put("trailingStep", adaptive.step)
+                .put("protectedProfitPct", adaptive.stopGainPct)
+                .put("adaptiveAtrPct", adaptive.atrPct ?: JSONObject.NULL)
+                .put("adaptiveAtrMultiplier", adaptive.multiplier)
+                .put("adaptiveFlowWeak", adaptive.flowWeak)
+                .put("adaptiveReason", adaptive.reason)
+                .put("sl", adaptive.stopPrice)
+                .remove("tp")
+                .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
             val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
             val unrealized = notional * current / 100.0
             p.put("markPrice", price).put("markUpdatedAt", now)
