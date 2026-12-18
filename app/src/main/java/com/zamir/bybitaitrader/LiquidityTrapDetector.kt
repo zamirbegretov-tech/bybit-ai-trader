@@ -75,7 +75,7 @@ object LiquidityTrapDetector {
             oneImbalance > 0.08 && fiveImbalance > 0.03 &&
             book.spreadPct <= 0.12 && priceAboveVwap
         if (notes.isEmpty()) notes += "явного конфликта стакана и исполнений не выявлено"
-        notes += "imbalance стакана \${fmt(book.imbalance)}; CVD imbalance 1m \${fmt(oneImbalance)}, 5m \${fmt(fiveImbalance)}"
+        notes += "imbalance стакана ${fmt(book.imbalance)}; CVD imbalance 1m ${fmt(oneImbalance)}, 5m ${fmt(fiveImbalance)}"
         return LiquidityTrapAssessment(penalty, suspected, approved, oneImbalance,
             fiveImbalance, book.imbalance, book.spreadPct, priceAboveVwap,
             (if (approved) "LIVE-поток согласован: " else "БЛОК: ") + notes.joinToString(" • "))
@@ -89,10 +89,10 @@ data class LongEntryQualityDecision(val approved: Boolean, val reason: String)
 object LongEntryQualityGate {
     fun evaluate(phase: Int, flowEvidence: ReversalFlowEvidence, liquidity: LiquidityTrapAssessment): LongEntryQualityDecision {
         if (phase < 2) return reject("Нет подтверждённой свечной фазы разворота")
-        if (!flowEvidence.isComplete) return reject("Нет полного LIVE Order Flow: \${flowEvidence.reason}")
-        if (flowEvidence.score < 12) return reject("Недостаточная оценка LIVE-подтверждения: \${flowEvidence.score}/25")
-        if (liquidity.suspected || liquidity.penalty >= 15) return reject("Подозрительная ликвидность: \${liquidity.reason}")
-        if (!liquidity.approved) return reject("Не пройдены проверки стакана, CVD, VWAP или спреда: \${liquidity.reason}")
+        if (!flowEvidence.isComplete) return reject("Нет полного LIVE Order Flow: ${flowEvidence.reason}")
+        if (flowEvidence.score < 12) return reject("Недостаточная оценка LIVE-подтверждения: ${flowEvidence.score}/25")
+        if (liquidity.suspected || liquidity.penalty >= 15) return reject("Подозрительная ликвидность: ${liquidity.reason}")
+        if (!liquidity.approved) return reject("Не пройдены проверки стакана, CVD, VWAP или спреда: ${liquidity.reason}")
         return LongEntryQualityDecision(true, "Фаза разворота + свежий стакан + реальные покупки + VWAP + отсутствие сильного конфликта ликвидности")
     }
 
