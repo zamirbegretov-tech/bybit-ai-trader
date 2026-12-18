@@ -31,6 +31,12 @@
 
 «ЛонгиУДНО» limitation: a negative funding rate or falling open interest is only contextual evidence; public data cannot establish that all long positions were liquidated or identify the exact market-wide liquidation wall. The +10/+30/+50 levels are arithmetic scenarios from the current quote, not probability forecasts or promised returns.
 
+## 0.10.22 — read-only reversal flow evidence
+- The «Лонги у дна» candidate cards now show an independent LIVE Order Flow evidence score (0–25) when fresh WebSocket data is available.
+- The evidence layer checks aggressor-buy/sell balance over 1m/5m, price versus 5m/15m VWAP, order-book imbalance, and spread freshness.
+- Missing or stale book/trade data is explicitly marked as incomplete; it is never filled with guessed values.
+- This is an observation/ranking aid only. It does not change the existing phase classification, auto-demo entry rules, risk limits, or position exits.
+
 ## Live Order Flow and paper-position protection (0.10.21 branch)
 - The Guardian is paper-only and never submits exchange orders. Before trailing activation it uses TP +5% and SL −2%. At a +5% peak it moves the protected floor to +4% and the next target guide to +7%; each additional +1 percentage point in peak gain raises the protected floor by +1 point and the target guide by +2 points. The floor never moves down.
 - The stream is market-data input, not a promise of uninterrupted execution. A device-level test with Android logs and network interruptions is still required before treating reconnection and position protection as production-reliable.
