@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PaperExitPolicyTest {
-    @Test fun closesAtFivePercentTakeProfit() {
+    @Test fun closesAtFivePercentTakeProfitWhenFixedTargetIsExplicitlyUsed() {
         assertEquals("Цель прибыли +5.0%", PaperExitPolicy.exitReason(5.0))
     }
 
@@ -18,8 +18,14 @@ class PaperExitPolicyTest {
         assertNull(PaperExitPolicy.exitReason(-1.99))
     }
 
-    @Test fun trailingProtectionCanCloseAfterProfitWasMade() {
-        assertEquals("Защита прибыли: уровень +5.0%", PaperExitPolicy.exitReason(4.999999, trailingFloorPct = 5.0))
+    @Test fun openEndedModeDoesNotCloseAtAnyFixedProfitPercent() {
+        assertNull(PaperExitPolicy.exitReason(8.0, takeProfitPct = null))
+        assertNull(PaperExitPolicy.exitReason(35.0, takeProfitPct = null))
+    }
+
+    @Test fun adaptiveProtectionClosesAtTheMovingFloor() {
+        assertEquals("Адаптивная защита прибыли: уровень +5.00%",
+            PaperExitPolicy.exitReason(4.99, takeProfitPct = null, trailingFloorPct = 5.0))
     }
 
     @Test fun invalidSettingsDoNotTriggerAnExit() {
