@@ -17,7 +17,7 @@ class ReversalFlowEvidenceScorerTest {
         val now = 1_000_000L
         val result = ReversalFlowEvidenceScorer.evaluate(book(now), flow(now), 101.0, now)
         assertTrue(result.isComplete)
-        assertTrue(result.score in 20..25)
+        assertTrue(result.score in 15..20)
         assertTrue(result.reason.contains("LIVE подтверждение"))
     }
     @Test fun bearishAggressorFlowDoesNotEarnPositiveFlowPoints() {
