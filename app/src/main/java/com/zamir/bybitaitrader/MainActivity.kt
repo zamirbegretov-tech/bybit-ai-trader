@@ -1736,6 +1736,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // A dataSync foreground service can be stopped by Android's time limits.
+        // Re-request it whenever the user brings the app back to the foreground.
+        try {
+            val serviceIntent = android.content.Intent(this, MarketForegroundService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+        } catch (e: Exception) {
+            Log.e("BybitAITrader", "Не удалось восстановить фоновый сервис при возврате в приложение", e)
+        }
         if (::content.isInitialized) render()
     }
 
