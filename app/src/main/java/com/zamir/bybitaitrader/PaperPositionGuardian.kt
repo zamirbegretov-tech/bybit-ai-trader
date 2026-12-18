@@ -103,7 +103,7 @@ object PaperPositionGuardian {
                     .put("sl", stopPrice)
                     .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
                 position.remove("tp")
-                    .put("markPrice", price)
+                position.put("markPrice", price)
                     .put("markUpdatedAt", now)
                     .put("unrealizedPnl", unrealized)
                     .put("unrealizedPnlPct", currentGain)
