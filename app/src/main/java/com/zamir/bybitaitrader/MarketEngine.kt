@@ -142,5 +142,7 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putString("backtest",data.take(10).joinToString("\\n"){"${it.symbol}:\\n${StrategyLab.report(it.closes,ctx)}"})
    .putString("hybridReport",hybridReport)
    .apply()
- return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов разворота • единый радар импульса: ${impulseCandidates.size} подтверждений • единый демо-движок LONG: $300/позиция, до 5 • новостей: $newsCount"}
+ val entryDiagnostics=JSONObject(prefs.getString("paperAutoEntryDiagnostics","{}") ?: "{}")
+ val entryStatus="демо: ${entryDiagnostics.optInt("selectedEntries",0)} новых входов • ${entryDiagnostics.optString("reason","ожидание свежих данных").take(70)}"
+ return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов разворота • радар: ${impulseCandidates.size} сигналов • $300/позиция, до 5 • $entryStatus • новостей: $newsCount"}
 }
