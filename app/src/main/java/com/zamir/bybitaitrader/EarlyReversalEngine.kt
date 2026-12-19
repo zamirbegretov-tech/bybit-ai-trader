@@ -163,9 +163,13 @@ object EarlyReversalEngine {
             .putLong("earlyReversalUpdated", now)
             .apply()
         managePaperPositions(prefs, top, latestPrices, now)
-        // A newly opened paper position must be subscribed immediately, even when it
-        // is outside the scanner's first 25 ranked symbols.
-        BybitPublicStream.updateSymbols(context, symbols)
+        // Preserve the scanner's liquidity/momentum-selected live universe.
+        // updateSymbols also adds any newly opened paper positions automatically.
+        val activeStreamSymbols = runCatching {
+            val saved = JSONArray(prefs.getString("streamActiveSymbols", "[]"))
+            (0 until saved.length()).mapNotNull { saved.optString(it).takeIf { value -> value.isNotBlank() } }
+        }.getOrDefault(emptyList())
+        BybitPublicStream.updateSymbols(context, activeStreamSymbols)
         return top
     }
 
