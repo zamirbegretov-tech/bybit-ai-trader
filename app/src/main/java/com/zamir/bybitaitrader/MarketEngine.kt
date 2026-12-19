@@ -103,6 +103,9 @@ object MarketEngine {
    )
   }
  ).take(15)
+ val impulseEntriesOpened=ImpulseHunterEngine.executePaperEntries(ctx,impulseCandidates,now)
+ prefs.edit().putInt("impulseHunterAutoEntriesLastScan",impulseEntriesOpened)
+  .putLong("impulseHunterAutoEntriesScanAt",now).apply()
  val impulseJson=org.json.JSONArray()
  impulseCandidates.forEach{x->impulseJson.put(JSONObject()
   .put("symbol",x.symbol).put("price",x.price).put("stage",x.stage).put("score",x.score)
@@ -138,5 +141,5 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putString("backtest",data.take(10).joinToString("\\n"){"${it.symbol}:\\n${StrategyLab.report(it.closes,ctx)}"})
    .putString("hybridReport",hybridReport)
    .apply()
- return "ТОП-200 альткоинов: ${earlyCandidates.size} кандидатов разворота • проанализировано ${data.size}/${pairs.size} • демо LONG: $300/позиция, до 3 • новостей: $newsCount"}
+ return "ТОП-200 альткоинов: ${earlyCandidates.size} кандидатов разворота • Impulse Hunter: ${impulseCandidates.size} сигналов, авто-входов: $impulseEntriesOpened • демо LONG: $300/позиция, до 5 • новостей: $newsCount"}
 }
