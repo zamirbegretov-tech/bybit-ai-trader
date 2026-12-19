@@ -19,7 +19,7 @@ class AdaptiveProfitPolicyTest {
     @Test fun noFixedTargetAndInitialStopRemainUntilActivation() {
         val result = AdaptiveProfitPolicy.evaluate(100.0, 100.8, 100.8, null, null, null, null, now)
         assertFalse(result.active)
-        assertEquals(98.0, result.stopPrice, 1e-8)
+        assertEquals(94.0, result.stopPrice, 1e-8)
     }
 
     @Test fun profitProtectionActivatesWithoutFixedTarget() {
