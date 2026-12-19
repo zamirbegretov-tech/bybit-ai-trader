@@ -163,3 +163,4 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
  val dataStatus="LIVE свечи ${pipeline.optInt("candlesReady",0)}/${pipeline.optInt("subscribed",0)}, стакан ${pipeline.optInt("bookReady",0)}, поток ${pipeline.optInt("flowFresh",0)}, 30s ${pipeline.optInt("flow30sReady",0)} • $scanStatus"
  return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов • радар ${impulseCandidates.size} (${autoEntryImpulseCount} на вход) • $dataStatus • $entryStatus • новостей: $newsCount"
 }
+}
