@@ -26,10 +26,17 @@ class LongsAtBottomImpulseAnalysisTest {
         reason = "test"
     )
 
-    @Test fun onlyConfirmedLaunchCanOpenDemoPosition() {
+    @Test fun earlyConfirmedRiseAndFullLaunchCanOpenDemoPosition() {
         assertTrue(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate()))
-        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2)))
+        assertTrue(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2, score = 55)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 1)))
         assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(score = 64)))
+    }
+
+    @Test fun earlyEntryStillRequiresPositiveOneAndThreeMinuteMomentum() {
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2).copy(move1mPct = 0.0)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2).copy(move3mPct = 0.0)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2).copy(buyImbalance1m = 0.02)))
     }
 
     @Test fun staleExecutionConditionsBlockAutomaticEntry() {
