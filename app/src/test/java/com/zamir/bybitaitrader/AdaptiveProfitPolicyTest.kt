@@ -16,16 +16,16 @@ class AdaptiveProfitPolicyTest {
         return CandleSeriesSnapshot(values, true, false, values.last().startTimeMs)
     }
 
-    @Test fun noFixedTargetAndInitialStopRemainUntilThreePercent() {
+    @Test fun noFixedTargetAndInitialStopRemainUntilTwoPercent() {
         val result = AdaptiveProfitPolicy.evaluate(100.0, 100.8, 100.8, null, null, null, null, now)
         assertFalse(result.active)
         assertEquals(98.0, result.stopPrice, 1e-8)
     }
 
-    @Test fun profitProtectionActivatesAtThreePercentAndLocksTwo() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, 98.0, null, null, null, now)
+    @Test fun profitProtectionActivatesAtTwoPercentAndLocksOne() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
         assertTrue(result.active)
-        assertTrue(result.stopPrice >= 102.0)
+        assertEquals(101.0, result.stopPrice, 1e-8)
     }
 
     @Test fun stopNeverMovesDown() {
@@ -34,12 +34,12 @@ class AdaptiveProfitPolicyTest {
     }
 
     @Test fun everyAdditionalFullPercentRaisesLockedFloor() {
-        val atThree = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, 98.0, null, null, null, now)
-        val atFour = AdaptiveProfitPolicy.evaluate(100.0, 104.0, 104.0, atThree.stopPrice, null, null, null, now)
-        val atFive = AdaptiveProfitPolicy.evaluate(100.0, 105.0, 105.0, atFour.stopPrice, null, null, null, now)
+        val atTwo = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
+        val atThree = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, atTwo.stopPrice, null, null, null, now)
+        val atFourHalf = AdaptiveProfitPolicy.evaluate(100.0, 104.5, 104.5, atThree.stopPrice, null, null, null, now)
+        assertEquals(101.0, atTwo.stopPrice, 1e-8)
         assertEquals(102.0, atThree.stopPrice, 1e-8)
-        assertEquals(103.0, atFour.stopPrice, 1e-8)
-        assertEquals(104.0, atFive.stopPrice, 1e-8)
+        assertEquals(103.5, atFourHalf.stopPrice, 1e-8)
     }
 
     @Test fun negativeFlowTightensAtrMultiplier() {
