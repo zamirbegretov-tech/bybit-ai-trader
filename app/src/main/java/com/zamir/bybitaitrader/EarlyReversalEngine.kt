@@ -15,8 +15,6 @@ import kotlin.math.min
 object EarlyReversalEngine {
     private const val START_BALANCE = 3000.0
     private const val POSITION_USD = 300.0
-    private const val MAX_OPEN = 3
-    private const val MAX_DAILY_TRADES = 10
     private const val BASE_TARGET = 5.0
     private const val STOP_LOSS = 2.0
 
@@ -224,63 +222,34 @@ object EarlyReversalEngine {
                 remaining.put(p)
             }
         }
-        val enabled = prefs.getBoolean("demoTradingEnabled", true)
-        val day = now / 86_400_000L
-        val savedDay = prefs.getLong("demoDay", day)
-        var tradesToday = if (savedDay == day) prefs.getInt("demoTradesToday", 0) else 0
-        if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
-        if (enabled && remaining.length() < MAX_OPEN && tradesToday < MAX_DAILY_TRADES) {
-            val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
-            val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
-            if (entry != null && balance >= POSITION_USD) {
-                val openRiskPositions = (0 until remaining.length()).mapNotNull { index ->
-                    remaining.optJSONObject(index)?.let { position ->
-                        DemoOpenPosition(position.optString("sym"), position.optDouble("notional", POSITION_USD))
-                    }
-                }
-                val riskDecision = PortfolioRiskGuard.evaluate(
-                    PortfolioRiskInput(
-                        equityUsd = balance,
-                        dailyPnlUsd = prefs.getFloat("daily", 0f).toDouble(),
-                        proposedSymbol = entry.symbol,
-                        proposedNotionalUsd = POSITION_USD,
-                        openPositions = openRiskPositions,
-                        maxPositions = MAX_OPEN,
-                        maxPositionUsd = POSITION_USD,
-                        maxPortfolioExposurePct = 30.0,
-                        maxDailyLossPct = 1.0
-                    )
-                )
-                editor.putString(
-                    "lastPortfolioRiskDecision",
-                    JSONObject()
-                        .put("approved", riskDecision.approved)
-                        .put("reason", riskDecision.reason)
-                        .put("currentExposureUsd", riskDecision.currentExposureUsd)
-                        .put("projectedExposureUsd", riskDecision.projectedExposureUsd)
-                        .put("projectedExposurePct", riskDecision.projectedExposurePct)
-                        .put("time", now)
-                        .toString()
-                )
-                if (riskDecision.approved) {
-                    remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
-                        .put("entry", entry.price).put("markPrice", entry.price).put("notional", POSITION_USD)
-                        .put("qty", POSITION_USD / entry.price).put("peakGainPct", 0.0)
-                        .put("sl", entry.price * (1.0 - STOP_LOSS / 100.0))
-                        .put("tp", entry.price * (1.0 + BASE_TARGET / 100.0))
-                        .put("openedAt", now).put("reason", entry.reason)
-                        .put("entryPhase", entry.phase).put("entryScore", entry.score)
-                        .put("entryVolumeRatio", entry.volumeRatio)
-                        .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
-                        .put("mode", "PAPER").put("status", "Открыта демо"))
-                    tradesToday++
-                    history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
-                        .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                        .put("reason", "Риск-контроль разрешил вход: ${riskDecision.reason}. ${entry.reason}").put("time", now))
-                } else {
-                    editor.putString("lastEntryBlockedReason", riskDecision.reason)
-                }
-            }
+        // Unrestricted virtual testing: no daily trade, open-position,
+        // exposure or daily-loss limits. Prevent only duplicate positions per symbol.
+        val enabled = true
+        var tradesToday = prefs.getInt("demoTradesToday", 0)
+        val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
+        val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
+        if (entry != null) {
+            remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
+                .put("entry", entry.price).put("markPrice", entry.price).put("notional", POSITION_USD)
+                .put("qty", POSITION_USD / entry.price).put("peakGainPct", 0.0)
+                .put("sl", entry.price * (1.0 - STOP_LOSS / 100.0))
+                .put("tp", entry.price * (1.0 + BASE_TARGET / 100.0))
+                .put("openedAt", now).put("reason", entry.reason)
+                .put("entryPhase", entry.phase).put("entryScore", entry.score)
+                .put("entryVolumeRatio", entry.volumeRatio)
+                .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
+                .put("mode", "PAPER").put("status", "Открыта демо"))
+            tradesToday++
+            editor.putString("lastPortfolioRiskDecision",
+                JSONObject().put("approved", true)
+                    .put("reason", "Ограничения демо-режима отключены пользователем")
+                    .put("currentExposureUsd", 0.0)
+                    .put("projectedExposureUsd", POSITION_USD)
+                    .put("projectedExposurePct", if (balance > 0.0) POSITION_USD / balance * 100.0 else 0.0)
+                    .put("time", now).toString())
+            history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
+                .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
+                .put("reason", "Демо-лимиты отключены. ${entry.reason}").put("time", now))
         }
         editor.putFloat("balance", balance.toFloat())
             .putString("positions", remaining.toString())
