@@ -239,7 +239,7 @@ object BybitPublicStream {
                 reconnectPending.set(false)
                 lastMessageAt.set(System.currentTimeMillis())
                 connected = true
-                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
+                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} USDT-фьючерсов")
                 val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
                 if (!sendTopicOperation(webSocket, "subscribe", initialTopics)) {
                     connected = false
