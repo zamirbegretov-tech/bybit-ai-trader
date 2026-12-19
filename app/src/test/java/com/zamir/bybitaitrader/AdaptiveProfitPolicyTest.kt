@@ -16,21 +16,30 @@ class AdaptiveProfitPolicyTest {
         return CandleSeriesSnapshot(values, true, false, values.last().startTimeMs)
     }
 
-    @Test fun noFixedTargetAndInitialStopRemainUntilActivation() {
+    @Test fun noFixedTargetAndInitialStopRemainUntilThreePercent() {
         val result = AdaptiveProfitPolicy.evaluate(100.0, 100.8, 100.8, null, null, null, null, now)
         assertFalse(result.active)
         assertEquals(98.0, result.stopPrice, 1e-8)
     }
 
-    @Test fun profitProtectionActivatesWithoutFixedTarget() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
+    @Test fun profitProtectionActivatesAtThreePercentAndLocksTwo() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, 98.0, null, null, null, now)
         assertTrue(result.active)
-        assertTrue(result.stopPrice >= 100.1)
+        assertTrue(result.stopPrice >= 102.0)
     }
 
     @Test fun stopNeverMovesDown() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 104.0, 105.0, 103.0, candles(), null, null, now)
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 105.0, 105.0, 103.0, candles(), null, null, now)
         assertTrue(result.stopPrice >= 103.0)
+    }
+
+    @Test fun everyAdditionalFullPercentRaisesLockedFloor() {
+        val atThree = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, 98.0, null, null, null, now)
+        val atFour = AdaptiveProfitPolicy.evaluate(100.0, 104.0, 104.0, atThree.stopPrice, null, null, null, now)
+        val atFive = AdaptiveProfitPolicy.evaluate(100.0, 105.0, 105.0, atFour.stopPrice, null, null, null, now)
+        assertEquals(102.0, atThree.stopPrice, 1e-8)
+        assertEquals(103.0, atFour.stopPrice, 1e-8)
+        assertEquals(104.0, atFive.stopPrice, 1e-8)
     }
 
     @Test fun negativeFlowTightensAtrMultiplier() {
