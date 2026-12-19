@@ -9,6 +9,11 @@ class PaperExitPolicyTest {
         assertEquals("Цель прибыли +5.0%", PaperExitPolicy.exitReason(5.0))
     }
 
+    @Test fun fixedTwoPointFivePercentTargetWinsEvenWithAdaptiveTrailActive() {
+        assertEquals("Цель прибыли +2.5%",
+            PaperExitPolicy.exitReason(2.5, takeProfitPct = 2.5, trailingFloorPct = 1.5))
+    }
+
     @Test fun closesAtTwoPercentStopLoss() {
         assertEquals("Стоп-лосс -2.0%", PaperExitPolicy.exitReason(-2.0))
     }
