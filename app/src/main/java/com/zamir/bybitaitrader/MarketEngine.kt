@@ -109,8 +109,9 @@ object MarketEngine {
  val impulseJson=org.json.JSONArray()
  impulseCandidates.forEach{x->impulseJson.put(JSONObject()
   .put("symbol",x.symbol).put("price",x.price).put("stage",x.stage).put("score",x.score)
-  .put("move1mPct",x.move1mPct).put("move3mPct",x.move3mPct).put("move5mPct",x.move5mPct)
-  .put("buyImbalance1m",x.buyImbalance1m).put("bookImbalance",x.bookImbalance).put("reason",x.reason))}
+  .put("move1mPct",x.move1mPct).put("move3mPct",x.move3mPct).put("move5mPct",x.move5mPct).put("move30mPct",x.move30mPct)
+  .put("buyImbalance1m",x.buyImbalance1m).put("bookImbalance",x.bookImbalance).put("spreadPct",x.spreadPct)
+  .put("executionReady",x.executionReady).put("autoEntryEligible",ImpulseHunterEngine.isAutoEntryEligible(x)).put("reason",x.reason))}
  prefs.edit().putString("impulseHunterCandidates",impulseJson.toString())
   .putLong("impulseHunterUpdated",now).apply()
 val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit<Signal?>{try{analyze(pair.first)}catch(_:Exception){null}}};val data=futures.mapNotNull{try{it.get()}catch(_:Exception){null}};pool.shutdown();val hybridMode=prefs.getString("strategyMode","hybrid")=="hybrid"
