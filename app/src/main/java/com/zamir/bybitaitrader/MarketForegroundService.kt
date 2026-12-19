@@ -42,8 +42,7 @@ class MarketForegroundService : Service() {
             if (scanning.compareAndSet(false, true)) {
                 executor.execute {
                     val status = try {
-                        MarketEngine.scan(applicationContext)
-                        "Сканирование завершено"
+                        MarketEngine.scan(applicationContext).ifBlank { "Сканирование завершено" }
                     } catch (error: Exception) {
                         "Нет обновления • ${(error.message ?: error.javaClass.simpleName).take(90)}"
                     } finally {
