@@ -70,10 +70,14 @@ object EarlyReversalEngine {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
-        val found = symbols.distinct().filterNot { ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(it) }.parallelStream().map { symbol ->
+        val scanErrors = java.util.concurrent.atomic.AtomicInteger(0)
+        // Bound REST concurrency; a parallelStream could fan out hundreds of requests and hit Bybit rate limits.
+        val scanPool = java.util.concurrent.Executors.newFixedThreadPool(5)
+        val scanTasks = symbols.distinct().filterNot { ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(it) }.map { symbol ->
+            scanPool.submit<Candidate?> {
             try {
                 val c = candles(symbol)
-                if (c.size < 22) return@map null
+                if (c.size < 22) return@submit null
                 val closes = c.map { it.close }
                 val last = c.last()
                 latestPrices[symbol] = last.close
@@ -100,7 +104,7 @@ object EarlyReversalEngine {
                     sellerExhaustion -> 1
                     else -> 0
                 }
-                if (phase == 0) return@map null
+                if (phase == 0) return@submit null
                 val score = (35 + min(25.0, volumeRatio * 8.0) +
                     min(20.0, max(0.0, fromLow) * 8.0) +
                     (if (reclaim) 15 else 0) + (if (move5 > 0) 5 else 0)).toInt().coerceIn(0, 99)
@@ -116,12 +120,19 @@ object EarlyReversalEngine {
                     symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason,
                     flowEvidence.score, flowEvidence.isComplete, flowEvidence.reason, executionReady
                 )
-            } catch (_: Exception) { null }
-        }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
+            } catch (_: Exception) {
+                scanErrors.incrementAndGet()
+                null
+            }
+            }
+        }
+        val found = scanTasks.mapNotNull { task -> try { task.get() } catch (_: Exception) { scanErrors.incrementAndGet(); null } }
             .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
-        // Merge impulse confirmation into the SAME Longs-at-Bottom candidate stream.
-        // The impulse radar is analysis only; every entry is still selected and opened
-        // below by this engine's single portfolio manager.
+        scanPool.shutdown()
+        prefs.edit().putInt("earlyReversalSymbolsScanned", scanTasks.size)
+            .putInt("earlyReversalScanErrors", scanErrors.get()).apply()
+        // Merge early-confirmed 30s/1m/3m impulse signals into the SAME Longs-at-Bottom
+        // candidate stream; the single portfolio manager remains the only paper executor.
         val impulseEntries = impulseEvidence
             .filter { LongsAtBottomImpulseAnalysis.isAutoEntryEligible(it) }
             .map { signal ->
@@ -169,8 +180,7 @@ object EarlyReversalEngine {
             .putLong("earlyReversalUpdated", now)
             .apply()
         managePaperPositions(prefs, top, latestPrices, now)
-        // A newly opened paper position must be subscribed immediately, even when it
-        // is outside the scanner's first 25 ranked symbols.
+        // A newly opened paper position must remain subscribed in the full 200-symbol stream.
         BybitPublicStream.updateSymbols(context, symbols)
         return top
     }
