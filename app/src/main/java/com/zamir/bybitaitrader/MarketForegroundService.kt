@@ -19,7 +19,7 @@ class MarketForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val scanning = AtomicBoolean(false)
-    private val scanIntervalMs = 5 * 60 * 1000L
+    private val scanIntervalMs = 60 * 1000L
 
     private val statusLoop = object : Runnable {
         override fun run() {
@@ -88,7 +88,7 @@ class MarketForegroundService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Фоновая работа AI Trader", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Статус фонового сканирования ТОП-20 активных рынков"
+            channel.description = "Статус фонового сканирования ТОП-200 USDT-бессрочных фьючерсов"
             channel.setShowBadge(false)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
