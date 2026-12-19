@@ -39,7 +39,11 @@ object EarlyReversalEngine {
         val flowEvidenceReason: String = "LIVE Order Flow ожидается",
         val entryQualityApproved: Boolean = false,
         val entryQualityReason: String = "Ожидаем строгую проверку ликвидности",
-        val liquidityTrapScore: Int = 0
+        val liquidityTrapScore: Int = 0,
+        val alternativeDataScore: Int = 0,
+        val alternativeDataComplete: Boolean = false,
+        val alternativeDataPhase: String = "ДАННЫХ НЕДОСТАТОЧНО",
+        val alternativeDataReason: String = "Альтернативные данные ожидаются"
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -114,16 +118,29 @@ object EarlyReversalEngine {
                 val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol, now)
                 val flowEvidence = ReversalFlowEvidenceScorer.evaluate(liveBook, liveFlow, last.close, now)
                 val liquidity = LiquidityTrapDetector.evaluate(liveBook, liveFlow, last.close, now)
-                val quality = LongEntryQualityGate.evaluate(phase, flowEvidence, liquidity)
+                val alternativeData = AlternativeDataEngine.evaluate(
+                    AlternativeDataInput(
+                        price = last.close,
+                        recentLow = recentLow,
+                        priceChange5mPct = move5,
+                        volumeRatio = volumeRatio,
+                        book = liveBook,
+                        flow = liveFlow,
+                        nowMs = now
+                    )
+                )
+                val quality = LongEntryQualityGate.evaluate(phase, flowEvidence, liquidity, alternativeData)
                 Candidate(
                     symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason,
                     flowEvidence.score, flowEvidence.isComplete,
-                    flowEvidence.reason + " • " + liquidity.reason,
-                    quality.approved, quality.reason, liquidity.penalty
+                    flowEvidence.reason + " • " + liquidity.reason + " • " + alternativeData.reason,
+                    quality.approved, quality.reason, liquidity.penalty,
+                    alternativeData.score, alternativeData.isComplete,
+                    alternativeData.phaseLabel, alternativeData.reason
                 )
             } catch (_: Exception) { null }
         }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
-            .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
+            .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.alternativeDataScore }.thenByDescending { it.score })
         val top = found.take(20)
         prefs.edit()
             .putString("earlyReversalCandidates", JSONArray().also { a ->
@@ -137,7 +154,11 @@ object EarlyReversalEngine {
                     .put("flowEvidenceReason", x.flowEvidenceReason)
                     .put("entryQualityApproved", x.entryQualityApproved)
                     .put("entryQualityReason", x.entryQualityReason)
-                    .put("liquidityTrapScore", x.liquidityTrapScore)) }
+                    .put("liquidityTrapScore", x.liquidityTrapScore)
+                    .put("alternativeDataScore", x.alternativeDataScore)
+                    .put("alternativeDataComplete", x.alternativeDataComplete)
+                    .put("alternativeDataPhase", x.alternativeDataPhase)
+                    .put("alternativeDataReason", x.alternativeDataReason)) }
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()

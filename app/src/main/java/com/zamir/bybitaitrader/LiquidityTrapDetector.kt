@@ -87,13 +87,23 @@ object LiquidityTrapDetector {
 data class LongEntryQualityDecision(val approved: Boolean, val reason: String)
 
 object LongEntryQualityGate {
-    fun evaluate(phase: Int, flowEvidence: ReversalFlowEvidence, liquidity: LiquidityTrapAssessment): LongEntryQualityDecision {
+    fun evaluate(
+        phase: Int,
+        flowEvidence: ReversalFlowEvidence,
+        liquidity: LiquidityTrapAssessment,
+        alternativeData: AlternativeDataAssessment? = null
+    ): LongEntryQualityDecision {
         if (phase < 2) return reject("Нет подтверждённой свечной фазы разворота")
         if (!flowEvidence.isComplete) return reject("Нет полного LIVE Order Flow: ${flowEvidence.reason}")
         if (flowEvidence.score < 12) return reject("Недостаточная оценка LIVE-подтверждения: ${flowEvidence.score}/25")
         if (liquidity.suspected || liquidity.penalty >= 15) return reject("Подозрительная ликвидность: ${liquidity.reason}")
         if (!liquidity.approved) return reject("Не пройдены проверки стакана, CVD, VWAP или спреда: ${liquidity.reason}")
-        return LongEntryQualityDecision(true, "Фаза разворота + свежий стакан + реальные покупки + VWAP + отсутствие сильного конфликта ликвидности")
+        if (alternativeData != null) {
+            if (!alternativeData.isComplete) return reject("Альтернативные данные неполные: ${alternativeData.reason}")
+            if (alternativeData.distributionRisk) return reject("Риск распределения: ${alternativeData.reason}")
+            if (!alternativeData.entryApproved) return reject("Нет подтверждения перехода контроля к покупателям: ${alternativeData.reason}")
+        }
+        return LongEntryQualityDecision(true, "Свежий LIVE Order Flow + контроль покупателей + подтверждение альтернативных данных + отсутствие конфликта ликвидности")
     }
 
     private fun reject(reason: String) = LongEntryQualityDecision(false, reason)

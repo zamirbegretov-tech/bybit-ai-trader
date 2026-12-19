@@ -81,3 +81,12 @@ This is a demo research prototype, not proof of profitability. RSS keyword scori
 - Карточки «Лонги у дна»: цена, изменение за 24 часа, RSI, относительный объём и сила подтверждения.
 - Графики: сетка, градиентная область, маркер последней цены и линии уровней входа/стопа/цели.
 - Все показатели отображаются только из доступных рыночных снимков; отсутствующие данные не подменяются вымышленными.
+
+
+## Alternative Data & Market Maker Behavior Engine (0.10.24)
+- The TOP-200 «Лонги у дна» candidate pipeline now adds a read-only alternative-data score using fresh public order-book depth, executed aggressor trades, CVD, VWAP, local-low proximity and volume expansion.
+- It distinguishes possible seller absorption near lows from confirmed buyer control; a distribution-conflict warning can block a paper LONG.
+- Entry approval requires fresh, sufficiently populated book and trade-flow data plus buyer-control confirmation. Stale or missing data fails closed.
+- The score ranks observable evidence; it is not a probability forecast and does not prove that a named market maker or whale is accumulating.
+- This first stage does not yet include on-chain wallet flows, exchange netflows, funding/OI history or social/news sentiment. Those sources require separate validated adapters and out-of-sample testing.
+- Existing paper-only execution, $300 nominal position size, up to 3 positions, 6% initial demo stop configuration, adaptive profit guardian and portfolio risk controls are unchanged.
