@@ -91,6 +91,25 @@ object MarketEngine {
   .putLong("streamUniverseUpdatedAt",System.currentTimeMillis()).apply()
  BybitPublicStream.updateSymbols(ctx,streamSymbols)
  val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols)
+ // Independent early-impulse radar uses only fresh live 1m candles, book and public-trade flow.
+ val impulseCandidates=ImpulseHunterEngine.rank(
+  BybitPublicStream.activeSymbols().mapNotNull{symbol->
+   ImpulseHunterEngine.evaluate(
+    symbol,
+    BybitPublicStream.liveCandleSeries(symbol,now),
+    BybitPublicStream.liveOrderBookMetrics(symbol,now),
+    BybitPublicStream.liveMarketIntelligence(symbol,now),
+    now
+   )
+  }
+ ).take(15)
+ val impulseJson=org.json.JSONArray()
+ impulseCandidates.forEach{x->impulseJson.put(JSONObject()
+  .put("symbol",x.symbol).put("price",x.price).put("stage",x.stage).put("score",x.score)
+  .put("move1mPct",x.move1mPct).put("move3mPct",x.move3mPct).put("move5mPct",x.move5mPct)
+  .put("buyImbalance1m",x.buyImbalance1m).put("bookImbalance",x.bookImbalance).put("reason",x.reason))}
+ prefs.edit().putString("impulseHunterCandidates",impulseJson.toString())
+  .putLong("impulseHunterUpdated",now).apply()
 val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit<Signal?>{try{analyze(pair.first)}catch(_:Exception){null}}};val data=futures.mapNotNull{try{it.get()}catch(_:Exception){null}};pool.shutdown();val hybridMode=prefs.getString("strategyMode","hybrid")=="hybrid"
  val hybridResults=if(hybridMode){
   val symbols=pairs.take(25).map{it.first}.toSet()
