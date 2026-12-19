@@ -20,11 +20,19 @@ import kotlin.random.Random
 /** Public-only Bybit V5 linear stream. No authentication or private topics. */
 object BybitPublicStream {
     private const val TAG = "BybitPublicStream"
+    // Bybit public connections limit the serialized args array to 21,000 characters.
+    // Keep headroom and split large 200-symbol subscriptions into safe requests.
+    private const val MAX_TOPIC_ARGS_CHARS = 18_000
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
+    private val candleSeedExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val candleSeedRetries = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val recoveryGeneration = AtomicLong(0L)
+    private val lastMessageAt = AtomicLong(0L)
+    private val reconnectPending = AtomicBoolean(false)
     private val bookLocks = ConcurrentHashMap<String, Any>()
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val books = ConcurrentHashMap<String, BybitOrderBook>()
@@ -39,6 +47,7 @@ object BybitPublicStream {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var connected = false
     @Volatile private var activeSymbols: List<String> = BybitStreamConfig.DEFAULT_SYMBOLS
+    @Volatile private var liquidationSymbols: Set<String> = emptySet()
     @Volatile private var heartbeat: ScheduledFuture<*>? = null
     @Volatile private var reconnect: ScheduledFuture<*>? = null
     @Volatile private var reconnectAttempt = 0
@@ -46,6 +55,9 @@ object BybitPublicStream {
 
     fun start(context: Context) {
         appContext = context.applicationContext
+        val openSymbols = openPositionSymbols(context)
+        activeSymbols = BybitStreamConfig.normalizeSymbols(openSymbols + activeSymbols)
+        liquidationSymbols = openSymbols.filter { it in activeSymbols }.toSet()
         if (running.compareAndSet(false, true)) {
             setStatus("Подключение к публичному потоку Bybit…")
             connect()
@@ -55,31 +67,35 @@ object BybitPublicStream {
     /** Update the live universe from the scanner's ranked liquid contracts. */
     fun updateSymbols(context: Context, symbols: List<String>) {
         appContext = context.applicationContext
-        val next = BybitStreamConfig.normalizeSymbols(symbols)
+        // Keep every open paper position subscribed even if it falls outside the current
+        // top-200 ranked stream selection. Five additional slots are reserved for open positions.
+        val openSymbols = openPositionSymbols(context).toSet()
+        val next = BybitStreamConfig.normalizeSymbols(openSymbols.toList() + symbols)
+        val nextLiquidationSymbols = openSymbols.filter { it in next }.toSet()
         val previous = activeSymbols
-        if (next == previous) return
+        val previousLiquidationSymbols = liquidationSymbols
+        if (next == previous && nextLiquidationSymbols == previousLiquidationSymbols) return
         activeSymbols = next
+        liquidationSymbols = nextLiquidationSymbols
         val removed = previous.filterNot { next.contains(it) }
         val added = next.filterNot { previous.contains(it) }
+        val removedLiquidations = previousLiquidationSymbols - nextLiquidationSymbols
+        val addedLiquidations = nextLiquidationSymbols - previousLiquidationSymbols
         if (running.get() && connected) {
             val current = socket
             if (current != null) {
-                val unsubscribeOk = removed.isEmpty() || current.send(
-                    JSONObject().put("op", "unsubscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed).forEach { args.put(it) } })
-                        .toString()
-                )
-                val subscribeOk = added.isEmpty() || current.send(
-                    JSONObject().put("op", "subscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added).forEach { args.put(it) } })
-                        .toString()
-                )
+                val unsubscribeTopics = removed.flatMap { BybitStreamConfig.topics(listOf(it)) } +
+                    removedLiquidations.map { "allLiquidation.$it" }
+                val subscribeTopics = added.flatMap { BybitStreamConfig.topics(listOf(it)) } +
+                    addedLiquidations.map { "allLiquidation.$it" }
+                val unsubscribeOk = sendTopicOperation(current, "unsubscribe", unsubscribeTopics)
+                val subscribeOk = sendTopicOperation(current, "subscribe", subscribeTopics)
                 if (!unsubscribeOk || !subscribeOk) {
                     connected = false
                     current.close(1011, "subscription update failed")
                 } else {
-                    setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
-                    added.forEach { requestBookRecovery(it) }
+                    setStatus("Поток обновлён • ${next.size} USDT-фьючерсов • ${nextLiquidationSymbols.size} позиций с ликвидациями")
+                    added.forEach { seedOneMinuteHistory(it) }
                 }
             }
         }
@@ -98,10 +114,127 @@ object BybitPublicStream {
 
     fun activeSymbols(): List<String> = activeSymbols
 
+    fun isConnected(): Boolean = running.get() && connected
+
+    fun readySymbolsCount(nowMs: Long = System.currentTimeMillis()): Int =
+        activeSymbols.count { symbol ->
+            liveOrderBookMetrics(symbol, nowMs) != null &&
+                liveMarketIntelligence(symbol, nowMs) != null
+        }
+
+    private fun sendTopicOperation(webSocket: WebSocket, operation: String, topics: List<String>): Boolean {
+        var chunk = mutableListOf<String>()
+        fun flush(): Boolean {
+            if (chunk.isEmpty()) return true
+            val args = JSONArray().also { array -> chunk.forEach { array.put(it) } }
+            val sent = webSocket.send(JSONObject().put("op", operation).put("args", args).toString())
+            chunk = mutableListOf()
+            return sent
+        }
+        for (topic in topics) {
+            val candidate = JSONArray().also { array ->
+                chunk.forEach { array.put(it) }
+                array.put(topic)
+            }
+            if (candidate.toString().length > MAX_TOPIC_ARGS_CHARS && chunk.isNotEmpty()) {
+                if (!flush()) return false
+            }
+            chunk.add(topic)
+        }
+        return flush()
+    }
+
+    /** Fresh in-memory WebSocket order book; returns null when the stream/book is stale. */
+    fun liveOrderBookMetrics(symbol: String, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? {
+        if (!running.get() || !connected) return null
+        return books[symbol]?.metrics(nowMs = nowMs)
+    }
+
+    /** Rolling aggressor flow from the publicTrade WebSocket; returns null until fresh trades arrive. */
+    fun liveMarketIntelligence(symbol: String, nowMs: Long = System.currentTimeMillis()): MarketIntelligenceSnapshot? {
+        if (!running.get() || !connected) return null
+        val price = lastPrice[symbol]?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        return intelligence[symbol]?.snapshot(nowMs, (price * 0.0005).coerceAtLeast(1e-8))
+    }
+
+    /** Fresh 1-minute candle history for ATR and confirmed swing-structure calculations. */
+    fun liveCandleSeries(symbol: String, nowMs: Long = System.currentTimeMillis()): CandleSeriesSnapshot? {
+        if (!running.get() || !connected) return null
+        val snapshot = candleStores["$symbol:1"]?.snapshot(nowMs, 120_000L) ?: return null
+        if (!snapshot.isFresh || snapshot.hasGap) return null
+        return snapshot
+    }
+
+    /**
+     * Seed a rolling 1m candle history after each subscription/reconnect. This lets
+     * derived 3m/5m/30m windows warm up immediately instead of waiting 30+ minutes.
+     */
+    private fun seedOneMinuteHistory(symbol: String) {
+        val key = "$symbol:1"
+        if (!candleSeedInFlight.add(key)) return
+        candleSeedExecutor.execute {
+            var seedFailed = false
+            try {
+                val now = System.currentTimeMillis()
+                val response = MarketEngine.getPublicApiJson(
+                    "/v5/market/kline?category=linear&symbol=$symbol&interval=1&limit=120"
+                )
+                val rows = response.getJSONObject("result").getJSONArray("list")
+                val store = candleStores.getOrPut(key) { MarketCandleStore(60_000L, 300) }
+                for (i in rows.length() - 1 downTo 0) {
+                    val row = rows.optJSONArray(i) ?: continue
+                    val start = row.optString(0).toLongOrNull() ?: continue
+                    val end = start + 60_000L - 1L
+                    val confirmed = start + 60_000L <= now
+                    val updatedAt = if (confirmed) minOf(now, start + 60_000L) else now
+                    val candle = MarketCandle(
+                        startTimeMs = start, endTimeMs = end,
+                        open = row.optString(1).toDoubleOrNull() ?: Double.NaN,
+                        high = row.optString(2).toDoubleOrNull() ?: Double.NaN,
+                        low = row.optString(3).toDoubleOrNull() ?: Double.NaN,
+                        close = row.optString(4).toDoubleOrNull() ?: Double.NaN,
+                        volume = row.optString(5).toDoubleOrNull() ?: Double.NaN,
+                        turnover = row.optString(6).toDoubleOrNull() ?: Double.NaN,
+                        confirmed = confirmed, updatedAtMs = updatedAt
+                    )
+                    store.upsert(candle, now)
+                }
+            } catch (error: Exception) {
+                seedFailed = true
+                Log.w(TAG, "Не удалось загрузить начальную историю 1m для $symbol", error)
+            } finally {
+                candleSeedInFlight.remove(key)
+                if (seedFailed && running.get() && activeSymbols.contains(symbol)) {
+                    val retries = candleSeedRetries.getOrPut(key) { java.util.concurrent.atomic.AtomicInteger(0) }
+                    if (retries.incrementAndGet() <= 3) {
+                        scheduler.schedule({ seedOneMinuteHistory(symbol) }, 10L, TimeUnit.SECONDS)
+                    } else {
+                        setStatus("Не удалось прогреть 1m историю $symbol после 3 попыток")
+                    }
+                } else {
+                    candleSeedRetries.remove(key)
+                }
+            }
+        }
+    }
+
+    private fun openPositionSymbols(context: Context): List<String> {
+        return try {
+            val positions = context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE)
+                .getString("positions", "[]") ?: "[]"
+            val array = JSONArray(positions)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("sym")?.takeIf { it.isNotBlank() }
+            }.distinct()
+        } catch (_: Exception) { emptyList() }
+    }
+
     fun stop() {
         recoveryGeneration.incrementAndGet()
         running.set(false)
         connected = false
+        reconnectPending.set(false)
+        lastMessageAt.set(0L)
         heartbeat?.cancel(false); heartbeat = null
         reconnect?.cancel(false); reconnect = null
         socket?.close(1000, "service stopped")
@@ -124,23 +257,35 @@ object BybitPublicStream {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
                 reconnectAttempt = 0
+                reconnectPending.set(false)
+                lastMessageAt.set(System.currentTimeMillis())
                 connected = true
-                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
-                val args = JSONArray()
-                BybitStreamConfig.topics(activeSymbols).forEach { args.put(it) }
-                if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
+                setStatus("WebSocket подключён • подписка на ${activeSymbols.size} USDT-фьючерсов")
+                val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
+                if (!sendTopicOperation(webSocket, "subscribe", initialTopics)) {
                     connected = false
                     webSocket.close(1011, "initial subscription send failed")
                     return
                 }
-                activeSymbols.forEach { requestBookRecovery(it) }
+                activeSymbols.forEach { seedOneMinuteHistory(it) }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
-                    if (running.get()) webSocket.send(JSONObject().put("op", "ping").toString())
+                    if (!running.get() || !connected) return@scheduleAtFixedRate
+                    val silenceMs = System.currentTimeMillis() - lastMessageAt.get()
+                    if (silenceMs > 45_000L) {
+                        connected = false
+                        scheduleReconnect("Нет ответа на heartbeat ${silenceMs / 1000}s")
+                        webSocket.cancel()
+                    } else if (!webSocket.send(JSONObject().put("op", "ping").toString())) {
+                        connected = false
+                        scheduleReconnect("Не удалось отправить heartbeat")
+                        webSocket.cancel()
+                    }
                 }, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, BybitStreamConfig.HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                lastMessageAt.set(System.currentTimeMillis())
                 try { handleMessage(JSONObject(text)) }
                 catch (error: Exception) { Log.w(TAG, "Не удалось разобрать сообщение Bybit", error) }
             }
@@ -165,15 +310,19 @@ object BybitPublicStream {
     private fun scheduleReconnect(reason: String) {
         if (!running.get()) return
         setStatus("$reason • повторное подключение")
+        if (!reconnectPending.compareAndSet(false, true)) return
         reconnect?.cancel(false)
         val base = BybitStreamConfig.reconnectDelayMs(reconnectAttempt++)
         val delay = (base + Random.nextLong(0L, (base / 4L).coerceAtLeast(1L))).coerceAtMost(BybitStreamConfig.MAX_RECONNECT_DELAY_MS)
-        reconnect = scheduler.schedule({ connect() }, delay, TimeUnit.MILLISECONDS)
+        reconnect = scheduler.schedule({
+            reconnectPending.set(false)
+            connect()
+        }, delay, TimeUnit.MILLISECONDS)
     }
 
     private fun handleMessage(root: JSONObject) {
         if (root.optString("op") == "subscribe") {
-            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} контрактов")
+            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} USDT-фьючерсов")
             else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
             return
         }
@@ -185,6 +334,7 @@ object BybitPublicStream {
             topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
             topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
             topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
+            topic.startsWith("kline.") -> handleKline(topic, root, timestamp)
         }
         persistIfDue(timestamp)
     }
@@ -277,6 +427,8 @@ object BybitPublicStream {
             tradeTime = matchedAt
             val tradeId = trade.optString("i").ifBlank { "$symbol-$matchedAt-$i" }
             engine.add(MarketTrade(tradeId, matchedAt, tradePrice, volume, side == "Buy"), timestamp)
+            // Direct tick-to-position path: profit protection does not wait for the next scan.
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, timestamp, "BYBIT:publicTrade")
         }
         cvd[symbol] = net
         if (price > 0.0) lastPrice[symbol] = price
@@ -320,7 +472,10 @@ object BybitPublicStream {
         while (keys.hasNext()) { val key = keys.next(); previous.put(key, data.opt(key)) }
         previous.put("_receivedAt", timestamp)
         lastTicker[symbol] = previous
-        previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let { lastPrice[symbol] = it }
+        previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let {
+            lastPrice[symbol] = it
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, it, timestamp, "BYBIT:ticker")
+        }
         lastTradeAt.putIfAbsent(symbol, timestamp)
     }
 
@@ -378,6 +533,8 @@ object BybitPublicStream {
             intelligenceJson.put(symbol, JSONObject()
                 .put("cvd1m", snapshot.oneMinute.cvd).put("cvd5m", snapshot.fiveMinutes.cvd)
                 .put("cvd15m", snapshot.fifteenMinutes.cvd)
+                .put("buy1m", snapshot.oneMinute.buyVolume).put("sell1m", snapshot.oneMinute.sellVolume)
+                .put("buy5m", snapshot.fiveMinutes.buyVolume).put("sell5m", snapshot.fiveMinutes.sellVolume)
                 .put("vwap1m", snapshot.oneMinute.vwap).put("vwap5m", snapshot.fiveMinutes.vwap)
                 .put("vwap15m", snapshot.fifteenMinutes.vwap)
                 .put("poc", snapshot.pointOfControl ?: JSONObject.NULL)

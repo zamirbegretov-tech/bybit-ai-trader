@@ -19,15 +19,30 @@ class MarketForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val scanning = AtomicBoolean(false)
-    private val scanIntervalMs = 5 * 60 * 1000L
+    private val scanIntervalMs = 60 * 1000L
+
+    private val statusLoop = object : Runnable {
+        override fun run() {
+            val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val stream = prefs.getString("liveMarketStreamStatus", "Поток запускается") ?: "Поток запускается"
+            val guardianAt = prefs.getLong("guardianLastTickAt", 0L)
+            val guardian = if (guardianAt > 0L && now - guardianAt in 0..15_000L) {
+                "Guardian LIVE • ${prefs.getString("guardianLastSymbol", "позиция") ?: "позиция"}"
+            } else {
+                "Guardian ожидает свежий тик по открытым позициям"
+            }
+            updateNotification("$stream • $guardian")
+            handler.postDelayed(this, 15_000L)
+        }
+    }
 
     private val scanLoop = object : Runnable {
         override fun run() {
             if (scanning.compareAndSet(false, true)) {
                 executor.execute {
                     val status = try {
-                        MarketEngine.scan(applicationContext)
-                        "Сканирование завершено"
+                        MarketEngine.scan(applicationContext).ifBlank { "Сканирование завершено" }
                     } catch (error: Exception) {
                         "Нет обновления • ${(error.message ?: error.javaClass.simpleName).take(90)}"
                     } finally {
@@ -48,18 +63,20 @@ class MarketForegroundService : Service() {
         super.onCreate()
         createNotificationChannel()
         startAsForeground()
-        BybitPublicStream.start(applicationContext)
+        MarketDataRouter.start(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
         handler.removeCallbacks(scanLoop)
+        handler.removeCallbacks(statusLoop)
         handler.post(scanLoop)
+        handler.post(statusLoop)
         return START_STICKY
     }
 
     private fun startAsForeground() {
-        val notification = buildNotification("Подготовка сканирования ТОП-20…")
+        val notification = buildNotification("Запуск публичного WebSocket и AI Sentinel…")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -70,7 +87,7 @@ class MarketForegroundService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Фоновая работа AI Trader", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Статус фонового сканирования ТОП-20 активных рынков"
+            channel.description = "Статус фонового сканирования ТОП-200 USDT-бессрочных фьючерсов"
             channel.setShowBadge(false)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -82,7 +99,7 @@ class MarketForegroundService : Service() {
         return if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("ЛонгиУДНО • ТОП-20")
+                .setContentTitle("ЛонгиУДНО • AI Sentinel")
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(true)
@@ -112,7 +129,7 @@ class MarketForegroundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
-        BybitPublicStream.stop()
+        MarketDataRouter.stop()
         super.onDestroy()
     }
 

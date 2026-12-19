@@ -5,8 +5,8 @@ object BybitStreamConfig {
     const val ENDPOINT = "wss://stream.bybit.com/v5/public/linear"
     const val HEARTBEAT_INTERVAL_MS = 20_000L
     const val MAX_RECONNECT_DELAY_MS = 30_000L
-    const val MAX_STREAM_SYMBOLS = 25
-    val DEFAULT_SYMBOLS = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT")
+    const val MAX_STREAM_SYMBOLS = 205
+    val DEFAULT_SYMBOLS = listOf("SUIUSDT", "WIFUSDT", "1000PEPEUSDT", "1000BONKUSDT", "1000FLOKIUSDT", "1000SHIBUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "TIAUSDT")
     val SYMBOLS: List<String> get() = DEFAULT_SYMBOLS
 
     fun normalizeSymbols(symbols: List<String>): List<String> {
@@ -19,8 +19,18 @@ object BybitStreamConfig {
         return normalized.ifEmpty { DEFAULT_SYMBOLS }
     }
 
-    fun topics(symbols: List<String>): List<String> = normalizeSymbols(symbols).flatMap { symbol ->
-        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "allLiquidation.$symbol", "kline.1.$symbol", "kline.5.$symbol")
+    fun topics(symbols: List<String>, liquidationSymbols: List<String> = emptyList()): List<String> {
+        val normalized = normalizeSymbols(symbols)
+        val core = normalized.flatMap { symbol ->
+            listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "kline.1.$symbol")
+        }
+        val liquidation = liquidationSymbols.asSequence()
+            .map { it.trim().uppercase() }
+            .filter { normalized.contains(it) }
+            .distinct()
+            .map { "allLiquidation.$it" }
+            .toList()
+        return core + liquidation
     }
 
     fun liquidatedPositionSide(exchangeSide: String): String? = when (exchangeSide) {

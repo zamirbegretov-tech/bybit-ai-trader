@@ -7,13 +7,13 @@ import org.junit.Test
 class BybitStreamConfigTest {
     @Test fun topicsContainTickerTradesAndOrderBookForEachSymbol() {
         val topics = BybitStreamConfig.topics(listOf("BTCUSDT", "ETHUSDT"))
-        assertEquals(12, topics.size)
+        assertEquals(8, topics.size)
         assertTrue(topics.contains("tickers.BTCUSDT"))
         assertTrue(topics.contains("publicTrade.ETHUSDT"))
         assertTrue(topics.contains("orderbook.50.BTCUSDT"))
-        assertTrue(topics.contains("allLiquidation.ETHUSDT"))
+        assertTrue(!topics.contains("allLiquidation.ETHUSDT"))
         assertTrue(topics.contains("kline.1.BTCUSDT"))
-        assertTrue(topics.contains("kline.5.ETHUSDT"))
+        assertTrue(topics.contains("kline.1.ETHUSDT"))
     }
     @Test fun liquidationSideMapsToTheCorrectLiquidatedPosition() {
         assertEquals("LONG", BybitStreamConfig.liquidatedPositionSide("Buy"))
@@ -29,15 +29,20 @@ class BybitStreamConfigTest {
     @Test fun defaultSubscriptionUniverseIsBoundedAndUnique() {
         assertEquals(10, BybitStreamConfig.SYMBOLS.distinct().size)
         assertTrue(BybitStreamConfig.SYMBOLS.all { it.endsWith("USDT") })
-        assertEquals(60, BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).size)
+        assertEquals(40, BybitStreamConfig.topics(BybitStreamConfig.SYMBOLS).size)
     }
-    @Test fun scannerUniverseIsNormalizedUniqueAndCappedAtTwentyFive() {
-        val symbols = (1..40).map { "coin${it}usdt" } + listOf("BTCUSDT", "BTCUSDT", "bad-symbol", "ETHBTC")
+    @Test fun scannerUniverseSupportsTwoHundredSymbolsAndFivePositionSlots() {
+        val symbols = (1..240).map { "coin${it}usdt" } + listOf("BTCUSDT", "BTCUSDT", "bad-symbol", "ETHBTC")
         val normalized = BybitStreamConfig.normalizeSymbols(symbols)
-        assertEquals(25, normalized.size)
-        assertEquals(25, normalized.distinct().size)
+        assertEquals(205, normalized.size)
+        assertEquals(205, normalized.distinct().size)
         assertTrue(normalized.all { it.matches(Regex("[A-Z0-9]{2,20}USDT")) })
-        assertEquals(150, BybitStreamConfig.topics(normalized).size)
+        assertEquals(820, BybitStreamConfig.topics(normalized).size)
+    }
+    @Test fun liquidationTopicsAreReservedForOpenPositions() {
+        val topics = BybitStreamConfig.topics(listOf("BTCUSDT", "ETHUSDT"), listOf("ETHUSDT"))
+        assertTrue(topics.contains("allLiquidation.ETHUSDT"))
+        assertTrue(!topics.contains("allLiquidation.BTCUSDT"))
     }
     @Test fun emptyOrInvalidUniverseFallsBackToBootstrapSymbols() {
         assertEquals(BybitStreamConfig.DEFAULT_SYMBOLS, BybitStreamConfig.normalizeSymbols(emptyList()))

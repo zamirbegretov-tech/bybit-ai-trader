@@ -20,6 +20,14 @@ data class WindowFlow(
     val tradeCount: Int
 )
 
+data class ThirtySecondFlow(
+    val cvd: Double,
+    val buyVolume: Double,
+    val sellVolume: Double,
+    val tradeCount: Int,
+    val buyImbalance: Double
+)
+
 data class MarketIntelligenceSnapshot(
     val oneMinute: WindowFlow,
     val fiveMinutes: WindowFlow,
@@ -29,7 +37,8 @@ data class MarketIntelligenceSnapshot(
     val latestTradeAtMs: Long?,
     val ageMs: Long?,
     val isFresh: Boolean,
-    val isComplete: Boolean
+    val isComplete: Boolean,
+    val thirtySeconds: ThirtySecondFlow = ThirtySecondFlow(0.0, 0.0, 0.0, 0, 0.0)
 )
 
 /**
@@ -102,7 +111,20 @@ class MarketIntelligence(private val capacity: Int = 5_000) {
         }
         val poc = profile.maxByOrNull { it.value }?.key?.let { (it + 0.5) * profileBucketSize }
 
+        val micro = valid.filter { it.timestampMs > nowMs - 30_000L }
+        val microBuy = micro.filter { it.buyerAggressor }.sumOf { it.quantity }
+        val microSell = micro.filterNot { it.buyerAggressor }.sumOf { it.quantity }
+        val microTotal = microBuy + microSell
+        val microFlow = ThirtySecondFlow(
+            cvd = microBuy - microSell,
+            buyVolume = microBuy,
+            sellVolume = microSell,
+            tradeCount = micro.size,
+            buyImbalance = if (microTotal > 0.0) (microBuy - microSell) / microTotal else 0.0
+        )
+
         return MarketIntelligenceSnapshot(
+            thirtySeconds = microFlow,
             oneMinute = flow(60_000L),
             fiveMinutes = flow(5 * 60_000L),
             fifteenMinutes = flow(15 * 60_000L),

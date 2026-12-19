@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var backButton: TextView
     private lateinit var headerTitle: TextView
     private lateinit var status: TextView
+    private lateinit var bottomNav: LinearLayout
+    private lateinit var mainScroll: ScrollView
     private lateinit var account: TextView
     private lateinit var position: TextView
     private lateinit var signals: TextView
@@ -44,14 +46,19 @@ class MainActivity : Activity() {
     private val scanInProgress = AtomicBoolean(false)
     private val gudinaInProgress = AtomicBoolean(false)
 
-    private val bg = Color.rgb(10, 14, 22)
-    private val panel = Color.rgb(20, 27, 39)
-    private val panel2 = Color.rgb(26, 35, 49)
-    private val white = Color.rgb(242, 246, 250)
-    private val muted = Color.rgb(145, 158, 176)
-    private val green = Color.rgb(20, 190, 130)
-    private val red = Color.rgb(245, 91, 100)
-    private val blue = Color.rgb(73, 142, 255)
+    // NEON QUANTUM visual system: deep-space surfaces with restrained electric accents.
+    private val bg = Color.rgb(5, 8, 20)
+    private val panel = Color.rgb(13, 19, 38)
+    private val panel2 = Color.rgb(20, 29, 55)
+    private val white = Color.rgb(240, 247, 255)
+    private val muted = Color.rgb(139, 158, 190)
+    private val green = Color.rgb(0, 245, 174)
+    private val red = Color.rgb(255, 75, 112)
+    private val blue = Color.rgb(0, 207, 255)
+    private val bybitGold = Color.rgb(255, 190, 65)
+    private val violet = Color.rgb(174, 112, 255)
+    private val cyan = Color.rgb(91, 240, 255)
+    private val border = Color.rgb(42, 66, 104)
 
     // The foreground service owns the 5-minute market scan. The Activity only refreshes its UI,
     // avoiding a duplicate API-heavy scan while the app is visible.
@@ -61,10 +68,13 @@ class MainActivity : Activity() {
                 val updatedAt = getSharedPreferences("paper", MODE_PRIVATE).getLong("updated", 0L)
                 if (updatedAt > 0L) {
                     val time = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(updatedAt))
-                    status.text = "ТОП-20 активных • последнее сканирование $time"
+                    status.text = "ТОП-200 альткоинов • последнее сканирование $time"
                 }
                 render()
-                handler.postDelayed(this, 60_000L)
+                val liveTab = currentTab == "Ордер флоу" || currentTab == "AI Sentinel" ||
+                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История"
+                val delay = if (liveTab) 2_000L else 60_000L
+                handler.postDelayed(this, delay)
             }
         }
     }
@@ -73,9 +83,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         installCrashLogger()
         getSharedPreferences("paper", MODE_PRIVATE).edit()
-            .putBoolean("demoTradingEnabled", false)
-            .putString("positions", "[]")
-            .putString("pos", "")
+            .also { prefs -> if (!getSharedPreferences("paper", MODE_PRIVATE).getBoolean("earlyDemoConfigured", false)) prefs.putFloat("balance", 3000f).putBoolean("demoTradingEnabled", true).putBoolean("earlyDemoConfigured", true) }
             .apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -110,8 +118,15 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun cardBg(color: Int = panel, radius: Float = 18f) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius.toInt()).toFloat()
+    private fun cardBg(color: Int = panel, radius: Float = 18f, stroke: Int = border) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius.toInt()).toFloat(); setStroke(dp(1), stroke)
+    }
+    private fun heroBg() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.rgb(17, 26, 61), Color.rgb(31, 24, 76), Color.rgb(8, 48, 69))
+    ).apply {
+        cornerRadius = dp(24).toFloat()
+        setStroke(dp(1), Color.rgb(69, 133, 190))
     }
     private fun label(value: String, size: Float = 14f, color: Int = white, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -121,32 +136,40 @@ class MainActivity : Activity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(8, 12, 31), bg, Color.rgb(5, 9, 22)))
+        }
         header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-            setBackgroundColor(bg)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(12, 24, 54), Color.rgb(22, 18, 54), bg)).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(47, 86, 137))
+            }
         }
         val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        backButton = label("‹  МЕНЮ", 14f, green, true).apply {
+        backButton = label("‹  МЕНЮ", 14f, bybitGold, true).apply {
             setPadding(dp(8), dp(10), dp(14), dp(10))
             background = cardBg(panel2, 12f)
             visibility = View.GONE
-            setOnClickListener { showTab("Меню") }
+            setOnClickListener { showTab("Обзор") }
         }
         toolbar.addView(backButton)
-        headerTitle = label("BYBIT  AI TRADER", 20f, white, true)
+        headerTitle = label("✦  LONGS UDNO", 19f, cyan, true)
         val titleLp = LinearLayout.LayoutParams(0, -2, 1f)
         titleLp.leftMargin = dp(8)
         toolbar.addView(headerTitle, titleLp)
-        val mode = label("● SIGNAL MODE", 11f, green, true).apply {
-            setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f)
+        val mode = label("● DEMO LIVE", 10f, green, true).apply {
+            setPadding(dp(10), dp(7), dp(10), dp(7)); background = cardBg(panel2, 20f, green)
         }
         toolbar.addView(mode)
         header.addView(toolbar)
         status = label("Подключение к рынку…", 12f, muted)
         // Initialize every view read by render() before onResume or background refresh can run.
-        account = label("Расчётный капитал: $1 000 • размер сигнала: $200", 13f, white)
+        account = label("Демо-баланс: $3 000 • позиция: $300 • максимум 3 позиции", 13f, white)
         position = label("Автоматических и демо-позиций нет", 13f, white)
         signals = label("Сканируем рынок…", 13f, white)
         news = label("Новости загружаются…", 13f, white)
@@ -158,15 +181,23 @@ class MainActivity : Activity() {
         header.addView(status)
         root.addView(header)
 
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        mainScroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(24))
         }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        mainScroll.addView(content)
+        root.addView(mainScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(7), dp(6), dp(7))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(10, 17, 38), Color.rgb(22, 17, 49), Color.rgb(9, 22, 39))).apply { setStroke(dp(1), border); cornerRadius = dp(18).toFloat() }
+            elevation = dp(12).toFloat()
+        }
+        root.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(64)))
         setContentView(root)
-        showTab("ЛонгиУДНО")
+        showTab("Обзор")
     }
 
     private fun section(title: String, subtitle: String? = null) {
@@ -178,7 +209,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = cardBg()
+            background = cardBg(panel, 18f, accent ?: border)
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(label(title, 14f, accent ?: white, true))
@@ -197,7 +228,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = cardBg(panel, 16f)
+            background = cardBg(panel2, 16f, accent)
             isClickable = true
             isFocusable = true
             setOnClickListener { safeUi("Нажатие") { onClick() } }
@@ -212,19 +243,31 @@ class MainActivity : Activity() {
 
     private fun priceChart(values: List<Double>, entry: Double = 0.0, stop: Double = 0.0, target: Double = 0.0): View {
         return object : View(this) {
-            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; strokeWidth = dp(2).toFloat(); style = Paint.Style.STROKE }
-            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(1).toFloat(); style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
-            private val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; strokeWidth = dp(1).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 7f), 0f) }
+            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; strokeWidth = dp(2).toFloat(); style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+            private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(43, 51, 59); strokeWidth = dp(1).toFloat() }
+            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(1).toFloat(); style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(7f, 6f), 0f) }
+            private val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; strokeWidth = dp(1).toFloat(); pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f) }
+            private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; style = Paint.Style.FILL }
+            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = dp(9).toFloat(); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                if (values.size < 2) return
-                val left = dp(5).toFloat(); val right = width - dp(5).toFloat()
-                val top = dp(8).toFloat(); val bottom = height - dp(8).toFloat()
-                val levels = listOf(entry, stop, target).filter { it > 0 }
-                val lo = minOf(values.minOrNull() ?: 0.0, levels.minOrNull() ?: Double.MAX_VALUE)
-                val hi = maxOf(values.maxOrNull() ?: 1.0, levels.maxOrNull() ?: 0.0)
-                val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+                if (values.size < 2) {
+                    canvas.drawText("Недостаточно свечей для графика", dp(8).toFloat(), height / 2f, textPaint)
+                    return
+                }
+                val left = dp(8).toFloat(); val right = width - dp(8).toFloat()
+                val top = dp(13).toFloat(); val bottom = height - dp(17).toFloat()
+                val levels = listOf(entry, stop, target).filter { it.isFinite() && it > 0.0 }
+                val rawLo = minOf(values.minOrNull() ?: 0.0, levels.minOrNull() ?: Double.MAX_VALUE)
+                val rawHi = maxOf(values.maxOrNull() ?: 1.0, levels.maxOrNull() ?: 0.0)
+                val padding = ((rawHi - rawLo) * 0.08).coerceAtLeast(kotlin.math.abs(rawHi) * 0.0005).coerceAtLeast(0.00000001)
+                val lo = rawLo - padding; val hi = rawHi + padding
+                val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
                 fun y(v: Double) = bottom - (((v - lo) / span).toFloat() * (bottom - top))
+                for (i in 0..4) {
+                    val gy = top + (bottom - top) * i / 4f
+                    canvas.drawLine(left, gy, right, gy, grid)
+                }
                 if (entry > 0) canvas.drawLine(left, y(entry), right, y(entry), entryPaint)
                 if (stop > 0) canvas.drawLine(left, y(stop), right, y(stop), guide)
                 if (target > 0) canvas.drawLine(left, y(target), right, y(target), guide)
@@ -233,9 +276,19 @@ class MainActivity : Activity() {
                     val x = left + (right - left) * index / (values.size - 1).toFloat()
                     if (index == 0) path.moveTo(x, y(value)) else path.lineTo(x, y(value))
                 }
+                val fill = Path(path).apply { lineTo(right, bottom); lineTo(left, bottom); close() }
+                val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    shader = android.graphics.LinearGradient(0f, top, 0f, bottom, Color.argb(65, 73, 142, 255), Color.argb(0, 73, 142, 255), android.graphics.Shader.TileMode.CLAMP)
+                }
+                canvas.drawPath(fill, areaPaint)
                 canvas.drawPath(path, line)
+                val lastX = right; val lastY = y(values.last())
+                canvas.drawCircle(lastX, lastY, dp(4).toFloat(), dot)
+                canvas.drawText("ПОСЛЕДНЯЯ", left, dp(9).toFloat(), textPaint)
+                canvas.drawText(String.format(Locale.US, "%.7g", values.last()), left, height - dp(2).toFloat(), textPaint)
             }
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(150)) }
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(190)) }
     }
 
     private fun jsonValues(array: org.json.JSONArray?): List<Double> =
@@ -369,7 +422,10 @@ class MainActivity : Activity() {
     private fun action(textValue: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = textValue; textSize = 12f; isAllCaps = false
-            setTextColor(white); background = cardBg(panel2, 12f)
+            setTextColor(white); background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(24, 48, 92), Color.rgb(54, 35, 105))).apply {
+                cornerRadius = dp(12).toFloat(); setStroke(dp(1), cyan)
+            }
             setOnClickListener { onClick() }
         }
 
@@ -407,9 +463,10 @@ class MainActivity : Activity() {
     private fun showTab(tab: String) = safeUi("Раздел: $tab") {
         currentTab = tab
         content.removeAllViews()
-        val isMenu = tab == "Меню"
-        backButton.visibility = if (isMenu) View.GONE else View.VISIBLE
-        headerTitle.text = if (isMenu) "BYBIT  AI TRADER" else tab.uppercase(Locale.getDefault())
+        val isHome = tab == "Обзор"
+        backButton.visibility = if (isHome) View.GONE else View.VISIBLE
+        headerTitle.text = if (isHome) "BYBIT  |  AI TRADER" else tab.uppercase(Locale.getDefault())
+        renderBottomNav()
         when (tab) {
             "Меню" -> showMenu()
             "Обзор" -> showOverview()
@@ -417,6 +474,8 @@ class MainActivity : Activity() {
             "Тепловая карта" -> showHeatmap()
             "Ликвидации" -> showLiquidations()
             "Стакан" -> showOrderBook()
+            "Ордер флоу" -> showOrderFlow()
+            "AI Sentinel" -> showSentinel()
             "Микроструктура" -> showMarketStructure()
             "AI-трейдер" -> showAi()
             "Гибридный скальпинг" -> showHybrid()
@@ -429,6 +488,33 @@ class MainActivity : Activity() {
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
+        }
+    }
+
+    private fun renderBottomNav() {
+        if (!::bottomNav.isInitialized) return
+        bottomNav.removeAllViews()
+        val items = listOf(
+            Triple("⌂", "Главная", "Обзор"),
+            Triple("⌕", "Сканер", "Сканер"),
+            Triple("◉", "Лонги", "ЛонгиУДНО"),
+            Triple("▣", "Портфель", "AI-трейдер"),
+            Triple("⚙", "Настройки", "Настройки")
+        )
+        items.forEach { (glyph, title, target) ->
+            val selected = currentTab == target || (target == "AI-трейдер" && currentTab == "История")
+            val tint = if (selected) cyan else muted
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+                setOnClickListener { showTab(target) }
+            }
+            item.addView(label(glyph, 19f, tint, true).apply { gravity = Gravity.CENTER })
+            item.addView(label(title, 10f, tint, selected).apply { gravity = Gravity.CENTER })
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
     }
 
@@ -461,19 +547,22 @@ class MainActivity : Activity() {
             background = cardBg(panel2, 18f)
         }
         welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
-        welcome.addView(label("Ищем разворот до импульса", 21f, white, true))
-        welcome.addView(label("Без демо-сделок и без автоматических биржевых ордеров.", 12f, muted))
+        welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))
+        welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
+        welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
         content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15) })
         menuItem("◉", "ЛонгиУДНО", "Фаза 1 → подтверждение разворота → сильный сигнал", "ЛонгиУДНО", green)
         menuItem("⌁", "Рынок", "Публичные котировки и структура Bybit", "Рынок", blue)
         menuItem("▦", "Тепловая карта", "Сила и динамика ликвидных USDT-альткоинов", "Тепловая карта", green)
         menuItem("⇵", "Ликвидации", "Публичные потоки ликвидаций LONG и SHORT", "Ликвидации", red)
+        menuItem("≋", "Order Flow", "Стакан, агрессивные сделки, CVD и дисбаланс в LIVE", "Ордер флоу", blue)
+        menuItem("◈", "AI Trading Sentinel", "Онлайн-защита позиций, журнал и статистическое обучение", "AI Sentinel", green)
         menuItem("≋", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
-        card("РЕЖИМ РАБОТЫ", bodyText("Только аналитика и сигналы LONG. Размер расчётной позиции — $200 при ориентире капитала $1 000. Приложение не открывает демо-сделки и не отправляет реальные ордера."))
+        card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля LONG по подтверждённым разворотам. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
@@ -531,6 +620,158 @@ class MainActivity : Activity() {
         val header = "LIVE • обновлено " + ((now - updated) / 1000L) + " сек. назад"
         return header + if (rows.isEmpty()) "\nПоток активен, ожидаем данные выбранного раздела." else "\n" + rows.joinToString("\n")
     }
+    private fun showOrderFlow() {
+        section("ORDER FLOW • LIVE", "Стакан + реальные агрессивные сделки + ликвидации • публичный поток Bybit")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val streamStatus = prefs.getString("liveMarketStreamStatus", "Поток ещё не запущен") ?: "Поток ещё не запущен"
+        val streamAt = prefs.getLong("liveMarketUpdatedAt", 0L)
+        val streamAge = if (streamAt > 0L && now >= streamAt) ((now - streamAt) / 1000L).toString() + " сек. назад" else "нет времени обновления"
+        card("СОСТОЯНИЕ ПОТОКА", bodyText("$streamStatus\nПоследнее сообщение: $streamAge\nПодписано инструментов: ${BybitPublicStream.activeSymbols().size}"), blue)
+
+        fun readObject(key: String) = try { org.json.JSONObject(prefs.getString(key, "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val books = readObject("liveOrderBookMetrics")
+        val tickers = readObject("liveMarketTickers")
+        val flows = readObject("liveTradeFlow")
+        val intelligence = readObject("liveMarketIntelligence")
+        val liquidations = readObject("liveLiquidations")
+        val symbols = (BybitPublicStream.activeSymbols() + run {
+            val positions = try { org.json.JSONArray(prefs.getString("positions", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+            (0 until positions.length()).mapNotNull { positions.optJSONObject(it)?.optString("sym")?.takeIf { value -> value.isNotBlank() } }
+        }).distinct().take(25)
+        var rendered = 0
+        symbols.forEach { symbol ->
+            val book = books.optJSONObject(symbol) ?: org.json.JSONObject()
+            val ticker = tickers.optJSONObject(symbol) ?: org.json.JSONObject()
+            val flow = flows.optJSONObject(symbol) ?: org.json.JSONObject()
+            val intel = intelligence.optJSONObject(symbol) ?: org.json.JSONObject()
+            val tickerAge = now - ticker.optLong("_receivedAt", 0L)
+            val bookAge = now - book.optLong("updatedAt", 0L)
+            val tradeAge = now - flow.optLong("lastTradeAt", 0L)
+            val price = ticker.optString("lastPrice", flow.optString("lastPrice", "—"))
+            val freshTicker = tickerAge in 0..15_000L
+            val freshBook = bookAge in 0..5_000L
+            val freshTrades = tradeAge in 0..15_000L
+            val bookLine = if (freshBook) {
+                "Bid/Ask: ${"%.8g".format(Locale.US, book.optDouble("bestBid"))} / ${"%.8g".format(Locale.US, book.optDouble("bestAsk"))}\n" +
+                    "Спред: ${"%.4f".format(Locale.US, book.optDouble("spreadPct"))}% • дисбаланс: ${"%+.1f".format(Locale.US, book.optDouble("imbalance") * 100.0)}%\n" +
+                    "Глубина Bid/Ask: ${"%.2f".format(Locale.US, book.optDouble("bidDepth"))} / ${"%.2f".format(Locale.US, book.optDouble("askDepth"))} • microprice: ${"%.8g".format(Locale.US, book.optDouble("microprice"))}"
+            } else "Стакан: НЕТ СВЕЖЕГО SNAPSHOT"
+            val tradeLine = if (freshTrades || intel.optBoolean("fresh")) {
+                "CVD 1m/5m/15m: ${"%.3f".format(Locale.US, intel.optDouble("cvd1m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd5m"))} / ${"%.3f".format(Locale.US, intel.optDouble("cvd15m"))}\n" +
+                    "Buy/Sell 1m: ${"%.2f".format(Locale.US, intel.optDouble("buy1m"))} / ${"%.2f".format(Locale.US, intel.optDouble("sell1m"))} • 5m: ${"%.2f".format(Locale.US, intel.optDouble("buy5m"))} / ${"%.2f".format(Locale.US, intel.optDouble("sell5m"))}\n" +
+                    "VWAP 1m/5m: ${"%.8g".format(Locale.US, intel.optDouble("vwap1m"))} / ${"%.8g".format(Locale.US, intel.optDouble("vwap5m"))}"
+            } else "Поток сделок: нет свежих агрессивных сделок"
+            val events = liquidations.optJSONArray(symbol) ?: org.json.JSONArray()
+            var longLiquidations = 0.0
+            var shortLiquidations = 0.0
+            var recentEvents = 0
+            for (i in 0 until events.length()) {
+                val event = events.optJSONObject(i) ?: continue
+                if (now - event.optLong("time", 0L) !in 0..900_000L) continue
+                recentEvents++
+                if (event.optString("positionSide") == "LONG") longLiquidations += event.optDouble("value")
+                if (event.optString("positionSide") == "SHORT") shortLiquidations += event.optDouble("value")
+            }
+            val liveTag = if (freshTicker && (freshBook || freshTrades)) "LIVE" else "ЧАСТИЧНО / STALE"
+            val body = "Цена: $price • ${if (freshTicker) "тикер LIVE" else "тикер устарел"}\n$bookLine\n$tradeLine\n" +
+                "Ликвидации 15m: LONG ≈ ${"%.0f".format(Locale.US, longLiquidations)} • SHORT ≈ ${"%.0f".format(Locale.US, shortLiquidations)} • событий $recentEvents"
+            card("$symbol • $liveTag", bodyText(body), if (liveTag == "LIVE") green else muted)
+            rendered++
+        }
+        if (rendered == 0) card("ОЖИДАНИЕ ПОТОКА", bodyText("Подключаем публичный поток. Открой приложение и дождись подписки Bybit."))
+        card("КАК ИСПОЛЬЗУЕТСЯ ORDER FLOW", bodyText(
+            "Стакан показывает видимые лимитные заявки, а publicTrade — уже исполненные сделки. CVD считает перевес агрессивных покупок и продаж. Для оценки импульса мы сопоставляем стакан с фактическим потоком сделок и изменением цены. Отображаемая глубина не доказывает намерения участников: заявки могут быть сняты."
+        ))
+        content.addView(action("↻  ОБНОВИТЬ ЭКРАН") { showTab("Ордер флоу") })
+    }
+
+    private fun showSentinel() {
+        section("AI TRADING SENTINEL", "Онлайн-сопровождение демо-позиций • контроль риска • журнал обучения")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val streamStatus = prefs.getString("liveMarketStreamStatus", "Поток не запущен") ?: "Поток не запущен"
+        val lastTick = prefs.getLong("guardianLastTickAt", 0L)
+        val guardianFresh = lastTick > 0L && now - lastTick in 0..15_000L
+        val lastTickText = if (lastTick > 0L) java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(lastTick)) else "пока не было"
+        val guardianText = "Состояние: ${prefs.getString("guardianStatus", "Ожидает открытых позиций") ?: "Ожидает открытых позиций"}\n" +
+            "WebSocket: $streamStatus\n" +
+            "Последний тик по позиции: $lastTickText • ${if (guardianFresh) "СВЕЖИЙ" else "нет свежего тика"}\n" +
+            "Последний инструмент: ${prefs.getString("guardianLastSymbol", "—") ?: "—"} • цена ${prefs.getString("guardianLastPrice", "—") ?: "—"}\n" +
+            "Обработано обновлений: ${prefs.getLong("guardianTickCount", 0L)} • источник: ${prefs.getString("guardianLastSource", "—") ?: "—"}"
+        card("POSITION GUARDIAN", bodyText(guardianText), if (guardianFresh) green else blue)
+
+        val positions = try { org.json.JSONArray(prefs.getString("positions", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+        if (positions.length() == 0) card("ОТКРЫТЫЕ ДЕМО-ПОЗИЦИИ", bodyText("Сейчас открытых виртуальных позиций нет. Guardian будет сопровождать каждую позицию сразу после её открытия."))
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val gain = p.optDouble("unrealizedPnlPct", 0.0)
+            val trail = p.optBoolean("trailingActive", false)
+            val body = "Вход: ${"%.8g".format(Locale.US, p.optDouble("entry"))} • цена: ${"%.8g".format(Locale.US, p.optDouble("markPrice", p.optDouble("entry")))}\n" +
+                "P/L: ${"%+.2f".format(Locale.US, gain)}% • пик: ${"%+.2f".format(Locale.US, p.optDouble("peakGainPct"))}%\n" +
+                "Защитный SL: ${"%.8g".format(Locale.US, p.optDouble("sl"))} • тейк: динамический, без фиксированного потолка\n" +
+                "Трейлинг: ${if (trail) "АКТИВЕН • шаг ${p.optInt("trailingStep")}" else "ожидает +1.5%"} • ${p.optString("priceStatus", "нет статуса")}\n" +
+                "Защитник: ${p.optString("adaptiveReason", "Ожидает активации")}"
+            card("${p.optString("sym")} • ${p.optString("side")}", bodyText(body), if (gain >= 0.0) green else red)
+        }
+
+        val history = try { org.json.JSONArray(prefs.getString("history", "[]") ?: "[]") } catch (_: Exception) { org.json.JSONArray() }
+        var closed = 0
+        var wins = 0
+        var losses = 0
+        var net = 0.0
+        var totalPct = 0.0
+        val phaseResults = linkedMapOf<Int, MutableList<Double>>()
+        val symbolResults = linkedMapOf<String, Double>()
+        for (i in 0 until history.length()) {
+            val item = history.optJSONObject(i) ?: continue
+            if (item.optString("event") != "CLOSE") continue
+            closed++
+            val pnl = item.optDouble("pnl")
+            net += pnl
+            totalPct += item.optDouble("pnlPct")
+            val phase = item.optInt("entryPhase", 0)
+            if (phase > 0) phaseResults.getOrPut(phase) { mutableListOf() }.add(pnl)
+            val symbol = item.optString("symbol", "—")
+            symbolResults[symbol] = (symbolResults[symbol] ?: 0.0) + pnl
+            if (pnl > 0.000001) wins++ else if (pnl < -0.000001) losses++
+        }
+        val winRate = if (closed > 0) wins * 100.0 / closed else 0.0
+        val avgPct = if (closed > 0) totalPct / closed else 0.0
+        card("СТАТИСТИЧЕСКОЕ ОБУЧЕНИЕ", bodyText(
+            "Закрытых демо-сделок: $closed • прибыльных: $wins • убыточных: $losses\n" +
+            "Win rate: ${"%.1f".format(Locale.US, winRate)}% • суммарный P/L: ${if (net >= 0) "+" else ""}${"%.2f".format(Locale.US, net)} USDT\n" +
+            "Среднее движение на сделку: ${"%+.2f".format(Locale.US, avgPct)}%\n" +
+            "Агент собирает исходы и причины входа, чтобы оценивать фильтры на фактической демо-выборке."
+        ), blue)
+        val phaseReport = phaseResults.entries.sortedBy { it.key }.joinToString("\n") { entry ->
+            val count = entry.value.size
+            val phaseWins = entry.value.count { it > 0.000001 }
+            val rate = if (count > 0) phaseWins * 100.0 / count else 0.0
+            "Этап ${entry.key}: ${phaseWins}/$count прибыльных • win rate ${"%.1f".format(Locale.US, rate)}%"
+        }.ifBlank { "Новые записи уже будут сохранять этап и силу сигнала; старые сделки не содержат этих полей." }
+        val coinReport = symbolResults.entries.sortedByDescending { it.value }.take(3).joinToString("\n") { entry ->
+            "${entry.key}: ${if (entry.value >= 0) "+" else ""}${"%.2f".format(Locale.US, entry.value)} USDT"
+        }.ifBlank { "Недостаточно закрытых сделок для рейтинга монет." }
+        card("ОБУЧЕНИЕ ПО ЭТАПАМ ВХОДА", bodyText("$phaseReport\n\nСуммарный результат по монетам:\n$coinReport"), blue)
+
+        val recommendation = when {
+            closed < 10 -> "Пока мало закрытых сделок ($closed/10). Продолжаем собирать статистику; менять правила по маленькой выборке опасно."
+            winRate < 40.0 -> "Есть гипотеза для проверки: усилить подтверждение потока покупок и исключить входы при широком спреде. Сначала сравнить на истории и в демо, не менять правила автоматически."
+            net > 0.0 -> "Текущая выборка положительная. Следующий шаг — проверить устойчивость по разным рыночным режимам и на новых демо-сделках."
+            else -> "Результат выборки пока слабый. Разделить сделки по рыночному режиму, спреду и CVD, затем проверить фильтры отдельно в Strategy Lab."
+        }
+        card("РЕКОМЕНДАЦИЯ SENTINEL", bodyText(recommendation), green)
+        card("КАК ИМЕННО ОН «УЧИТСЯ»", bodyText(
+            "Это бесплатный локальный агент статистики и правил, а не облачная нейросеть с автоматическим обучением весов. Он анализирует журнал входов/выходов, прибыльность и условия рынка, формирует проверяемые гипотезы и предлагает доработки. Он не меняет стратегию и не снимает защитные ограничения без твоего решения."
+        ))
+        card("ЗАЩИТНЫЕ ПРАВИЛА", bodyText(
+            "До +3%: начальный SL −2%. При достижении +3% стоп переносится на +2%. Каждый следующий полный +1 п.п. роста пика поднимает SL ещё на +1 п.п. Лестница TP остаётся прежней: +5%, затем ориентир +7% и далее по существующим правилам. Стоп только подтягивается вверх; контроль идёт на каждом свежем WebSocket-событии."
+        ), green)
+        content.addView(action("↻  ОБНОВИТЬ SENTINEL") { showTab("AI Sentinel") })
+    }
+
     private fun showHeatmap() {
         section("Тепловая карта рынка", "Относительная сила и активность USDT-контрактов Bybit")
         card("СТАТУС МОДУЛЯ", bodyText(liveStreamText("liveMarketTickers")))
@@ -586,29 +827,174 @@ class MainActivity : Activity() {
         card("ВАЖНО", bodyText("Эти данные пока не меняют LONG/SHORT и не открывают сделки. Нет свежих сделок — метрика помечается как устаревшая. Свечной OHLCV не используется как точный профиль объёма."))
     }
 
-    private fun showOverview() {
-        section("Добро пожаловать", "Ваш торговый терминал • данные Bybit")
+    private fun marketTickerStrip(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val tickers = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(valueCard("ДЕМО-БАЛАНС", "$1,000.00", "Виртуальный счёт", green),
+        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT").forEach { symbol ->
+            val item = tickers.optJSONObject(symbol)
+            val receivedAt = item?.optLong("_receivedAt", 0L) ?: 0L
+            val fresh = receivedAt > 0L && System.currentTimeMillis() - receivedAt in 0..15_000L
+            val price = if (fresh) item?.optString("lastPrice", "—") ?: "—" else "—"
+            val change = if (fresh) (item?.optString("price24hPcnt", "0")?.toDoubleOrNull() ?: 0.0) * 100.0 else 0.0
+            val tint = if (!fresh) muted else if (change >= 0.0) green else red
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(10), dp(8), dp(10))
+                background = cardBg(panel2, 13f, if (fresh) (if (change >= 0.0) green else red) else border)
+                addView(label(symbol.removeSuffix("USDT"), 11f, muted, true))
+                addView(label(price, 14f, white, true))
+                addView(label(if (fresh) (if (change >= 0) "+" else "") + "%.2f%%".format(Locale.US, change) else "нет LIVE", 10f, tint, true))
+            }
+            row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (symbol != "BTCUSDT") leftMargin = dp(6)
+            })
+        }
+        return row
+    }
+
+    private fun marketRegimeCard(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val tickers = try { org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        fun freshChange(symbol: String): Double? {
+            val item = tickers.optJSONObject(symbol) ?: return null
+            val age = now - item.optLong("_receivedAt", 0L)
+            if (age !in 0..15_000L) return null
+            return item.optString("price24hPcnt").toDoubleOrNull()?.times(100.0)
+        }
+        val altChanges = mutableListOf<Double>()
+        val keys = tickers.keys()
+        while (keys.hasNext()) {
+            val symbol = keys.next()
+            if (!symbol.endsWith("USDT") || symbol in setOf("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT")) continue
+            val item = tickers.optJSONObject(symbol) ?: continue
+            val age = now - item.optLong("_receivedAt", 0L)
+            if (age !in 0..15_000L) continue
+            item.optString("price24hPcnt").toDoubleOrNull()?.let { altChanges.add(it * 100.0) }
+        }
+        val snapshots = try { org.json.JSONArray(prefs.getString("marketSnapshots", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        val volSamples = mutableListOf<Double>()
+        for (i in 0 until snapshots.length()) {
+            val item = snapshots.optJSONObject(i) ?: continue
+            val snapshotAge = now - item.optLong("time", 0L)
+            if (snapshotAge !in 0..7_200_000L) continue
+            val closes = item.optJSONArray("closes") ?: continue
+            if (closes.length() < 20) continue
+            val returns = (1 until closes.length()).mapNotNull { idx ->
+                val previous = closes.optDouble(idx - 1); val current = closes.optDouble(idx)
+                if (previous > 0.0 && current > 0.0) kotlin.math.ln(current / previous) else null
+            }
+            if (returns.size < 18) continue
+            val mean = returns.average()
+            val variance = returns.map { (it - mean) * (it - mean) }.average()
+            val estimate24hPct = kotlin.math.sqrt(variance.coerceAtLeast(0.0)) * kotlin.math.sqrt(96.0) * 100.0
+            if (estimate24hPct.isFinite()) volSamples.add(estimate24hPct)
+        }
+        val realizedVol = volSamples.sorted().let { sorted -> if (sorted.isEmpty()) null else sorted[sorted.size / 2] }
+        val breadth = if (altChanges.isEmpty()) null else altChanges.count { it > 0.0 }.toDouble() / altChanges.size * 100.0
+        val decision = MarketRegimeClassifier.classify(MarketRegimeInput(freshChange("BTCUSDT"), freshChange("ETHUSDT"), breadth, realizedVol))
+        val labelText = when (decision.regime) {
+            MarketRegime.RISK_ON -> "RISK ON • БЫЧИЙ РЕЖИМ"
+            MarketRegime.RISK_OFF -> "RISK OFF • ЗАЩИТНЫЙ РЕЖИМ"
+            MarketRegime.MIXED -> "MIXED • СМЕШАННЫЙ РЫНОК"
+            MarketRegime.HIGH_VOLATILITY -> "HIGH VOLATILITY • ВЫСОКАЯ ВОЛАТИЛЬНОСТЬ"
+            MarketRegime.INSUFFICIENT_DATA -> "НЕДОСТАТОЧНО ДАННЫХ"
+        }
+        val tint = when (decision.regime) {
+            MarketRegime.RISK_ON -> green
+            MarketRegime.RISK_OFF, MarketRegime.HIGH_VOLATILITY -> red
+            MarketRegime.MIXED -> bybitGold
+            MarketRegime.INSUFFICIENT_DATA -> muted
+        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(label(labelText, 14f, tint, true))
+        body.addView(scoreMeter("УВЕРЕННОСТЬ КЛАССИФИКАЦИИ", decision.confidencePct, 100, tint))
+        body.addView(label(decision.reason, 12f, Color.rgb(205, 215, 227)))
+        val btc = freshChange("BTCUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val eth = freshChange("ETHUSDT")?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "нет LIVE"
+        val breadthText = breadth?.let { String.format(Locale.US, "%.1f%%", it) } ?: "нет LIVE"
+        val volText = realizedVol?.let { String.format(Locale.US, "%.2f%%", it) } ?: "нет расчёта"
+        body.addView(label("BTC 24ч: $btc  •  ETH 24ч: $eth", 11f, muted))
+        body.addView(label("Растущие альткоины: $breadthText  •  Оценка волатильности 24ч: $volText", 11f, muted))
+        body.addView(label("Это контекст рынка, не прогноз цены и пока не блокирует/разрешает демо-входы.", 10f, muted))
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardBg(panel, 16f)
+            addView(label("РЫНОЧНЫЙ РЕЖИМ", 12f, bybitGold, true))
+            addView(body)
+        }
+    }
+
+    private fun portfolioExposureCard(): View {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val balance = prefs.getFloat("balance", 3000f).toDouble().coerceAtLeast(0.0)
+        val positions = try { org.json.JSONArray(prefs.getString("positions", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        var exposure = 0.0
+        var floating = 0.0
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val notional = p.optDouble("notional", 300.0).takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            val entry = p.optDouble("entry")
+            val mark = p.optDouble("markPrice", entry)
+            exposure += notional
+            if (entry > 0.0 && mark > 0.0) floating += notional * (mark / entry - 1.0)
+        }
+        val pct = if (balance > 0.0) exposure / balance * 100.0 else 0.0
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(label("Экспозиция: $" + "%.2f".format(Locale.US, exposure) + " / $" + "%.2f".format(Locale.US, balance), 13f, white, true))
+        body.addView(scoreMeter("ИСПОЛЬЗОВАНО ЛИМИТА 30%", pct.toInt(), 30, if (pct >= 30.0) red else bybitGold))
+        body.addView(label("Открытых позиций: " + positions.length() + "/3  •  Плавающий P/L: " + (if (floating >= 0) "+$" else "-$") + "%.2f".format(Locale.US, kotlin.math.abs(floating)), 12f, if (floating >= 0) green else red))
+        body.addView(label("Свободный лимит экспозиции: $" + "%.2f".format(Locale.US, (balance * 0.30 - exposure).coerceAtLeast(0.0)), 11f, muted))
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = cardBg(panel, 16f)
+            addView(label("ЭКСПОЗИЦИЯ И РИСК ПОРТФЕЛЯ", 12f, bybitGold, true))
+            addView(body)
+        }
+    }
+
+    private fun showOverview() {
+        section("NEON QUANTUM TERMINAL", "ЛОНГИ У ДНА  •  INSTITUTIONAL MARKET INTELLIGENCE")
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = heroBg()
+        }
+        hero.addView(label("✦  СИСТЕМА АКТИВНА", 11f, cyan, true))
+        hero.addView(label("ОХОТА НА РАЗВОРОТЫ", 23f, white, true))
+        hero.addView(label("TOP-200 ALTCOINS  •  LIVE ORDER FLOW  •  AI SENTINEL", 10f, green, true))
+        hero.addView(label("Демо-счёт под защитой алгоритма. Только виртуальные сделки.", 11f, Color.rgb(194, 211, 240)))
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        content.addView(marketTickerStrip(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val currentBalance = getSharedPreferences("paper", MODE_PRIVATE).getFloat("balance", 3000f)
+        val todayPnl = getSharedPreferences("paper", MODE_PRIVATE).getFloat("daily", 0f)
+        row.addView(valueCard("ДЕМО-БАЛАНС", "$" + "%.2f".format(Locale.US, currentBalance), "Виртуальный счёт", green),
             LinearLayout.LayoutParams(0, -2, 1f))
-        val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", "$0.00", "Закрытая прибыль", white)
+        val pnl = valueCard("РЕЗУЛЬТАТ СЕГОДНЯ", (if (todayPnl >= 0) "+$" else "-$") + "%.2f".format(Locale.US, kotlin.math.abs(todayPnl)), "Закрытая прибыль", if (todayPnl >= 0) green else red)
         val lp = LinearLayout.LayoutParams(0, -2, 1f); lp.leftMargin = dp(8); row.addView(pnl, lp)
         val rowLp = LinearLayout.LayoutParams(-1, -2); rowLp.bottomMargin = dp(10); content.addView(row, rowLp)
-        card("СОСТОЯНИЕ СИСТЕМЫ", bodyText(status.text.toString()))
+        card("●  СОСТОЯНИЕ РЫНКА", bodyText(status.text.toString()), bybitGold)
+        content.addView(marketRegimeCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("ДЕМО-СЧЁТ", account)
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
-        section("Быстрый доступ")
+        section("ИНСТРУМЕНТЫ РЫНКА")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Рынок", "AI-трейдер", "Сканер", "История").forEach { name ->
+        listOf("Рынок", "ЛонгиУДНО", "Сканер", "История").forEach { name ->
             val b = action(name) { showTab(name) }
             val p = LinearLayout.LayoutParams(0, dp(46), 1f); p.setMargins(dp(2), 0, dp(2), 0)
             quick.addView(b, p)
         }
         content.addView(quick)
         section("Последние сигналы")
-        card("СИГНАЛЫ РЫНКА", signals, green)
-        card("АКТИВНОСТЬ AI", bodyText("Автоматический анализ рынка включён. Сделки выполняются только на виртуальном демо-счёте."))
-        card("РИСК-КОНТРОЛЬ", bodyText("Риск на сделку 0,25% • до 3 позиций одновременно • общая экспозиция до 1x баланса • дневной стоп 1%."))
+        card("СИГНАЛЫ И ВОЗМОЖНОСТИ", signals, bybitGold)
+        card("AI MARKET INTELLIGENCE", bodyText("Система анализирует до 200 активных альткоинов, отслеживает фазы разворота и показывает подтверждение сигнала. Все позиции виртуальные; реальные биржевые ордера отключены."), bybitGold)
+        card("РИСК-КОНТРОЛЬ", bodyText("Для «Лонги у дна»: Take Profit 5% • Stop Loss 2% • позиция $300 • максимум 3 позиции. Входы только после подтверждения разворота; все сделки виртуальные."))
     }
 
     private fun showMarket() {
@@ -723,7 +1109,7 @@ class MainActivity : Activity() {
                 hybridMetricCard(item)
             }
         }
-        card("РИСК-МЕНЕДЖМЕНТ", bodyText("Take Profit: 3% от цены входа • Stop Loss: 2% от цены входа • риск: не более 0,25% демобаланса на сделку. Размер позиции уменьшается автоматически, чтобы широкий стоп не увеличивал денежный риск. Максимум 3 позиции, дневной стоп 1%, до 10 входов в день, пауза 30 минут после убытка, остановка после 3 убытков подряд."), green)
+        card("РИСК-МЕНЕДЖМЕНТ", bodyText("Take Profit: 5% от цены входа • Stop Loss: 2% от цены входа • риск: не более 0,25% демобаланса на сделку. Размер позиции уменьшается автоматически, чтобы широкий стоп не увеличивал денежный риск. Максимум 3 позиции, дневной стоп 1%, до 10 входов в день, пауза 30 минут после убытка, остановка после 3 убытков подряд."), green)
         card("ОГРАНИЧЕНИЯ", bodyText("Сканируются до 10 наиболее ликвидных контрактов дополнительными публичными REST-запросами. Вход — только при оценке от 65/100. При неполных данных или широком спреде бот пропускает сделку. График — мини-график последних 5-минутных свечей, обновляется при сканировании. Фильтр выявляет наблюдаемые противоречия, но не доказывает манипуляции."))
         card("ТЕКУЩИЕ ДЕМО-ПОЗИЦИИ", position)
         content.addView(action("↻  ОБНОВИТЬ РЫНОК И ГРАФИКИ") { refresh(true) })
@@ -786,14 +1172,74 @@ class MainActivity : Activity() {
         else -> "Повышенная волатильность"
     }
 
+    private fun signalCard(
+        symbol: String, status: String, subtitle: String, price: Double, change24h: Double,
+        score: Int, rsi: Double, volumeRatio: Double, accent: Int, onClick: () -> Unit
+    ) {
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = cardBg(panel, 17f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { safeUi("Карточка сигнала $symbol") { onClick() } }
+        }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label(symbol, 17f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val tag = label(status, 10f, accent, true).apply {
+            setPadding(dp(8), dp(5), dp(8), dp(5)); background = cardBg(panel2, 12f)
+        }
+        top.addView(tag)
+        shell.addView(top)
+        shell.addView(label(subtitle, 11f, muted).apply { setPadding(0, dp(3), 0, dp(7)) })
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun metric(name: String, value: String, tint: Int = white): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(7), dp(5), dp(7))
+            background = cardBg(panel2, 11f)
+            addView(label(name, 9f, muted, true))
+            addView(label(value, 13f, tint, true))
+        }
+        val priceText = if (price > 0.0) String.format(Locale.US, "%.7g", price) else "—"
+        metrics.addView(metric("ЦЕНА", priceText), LinearLayout.LayoutParams(0, -2, 1.15f))
+        metrics.addView(metric("24Ч", String.format(Locale.US, "%+.2f%%", change24h), if (change24h >= 0) green else red), LinearLayout.LayoutParams(0, -2, 0.8f).apply { leftMargin = dp(6) })
+        metrics.addView(metric("RSI", String.format(Locale.US, "%.1f", rsi)), LinearLayout.LayoutParams(0, -2, 0.65f).apply { leftMargin = dp(6) })
+        metrics.addView(metric("ОБЪЁМ", String.format(Locale.US, "x%.1f", volumeRatio)), LinearLayout.LayoutParams(0, -2, 0.75f).apply { leftMargin = dp(6) })
+        shell.addView(metrics)
+        shell.addView(scoreMeter("СИЛА ПОДТВЕРЖДЕНИЯ", score, 100, accent))
+        shell.addView(label("Открыть полный разбор  ›", 11f, accent, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, 0) })
+        content.addView(shell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+    }
+
     private fun showGudina() {
-        section("ЛОНГИ У ДНА", "Главный экран • поиск разворота до импульса • только ручные входы")
+        section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
-            "Расчётный капитал: $1 000 • одна позиция: $200 (20% капитала).\n" +
-            "Базовая цель: +10% • продление сильного импульса: максимум +20%.\n" +
-            "После +5% защитный уровень — безубыток; после +10% — фиксация +5%; после +15% — фиксация +10%.\n" +
-            "Первоначальный стоп в заданных параметрах отсутствует: это означает риск потери всей суммы позиции. Уровень отмены сценария показывается отдельно как предупреждение, а не как установленный ордер."
+            "Демо-счёт: $3 000 • размер одной позиции: $300 • лимиты количества позиций и сделок отключены.\n" +
+            "До +3% начальный SL −2%. При +3% стоп переносится на +2%; за каждый следующий полный +1 п.п. роста пика SL повышается ещё на +1 п.п.\n" +
+            "Лестница TP сохраняется: +5%, затем ориентир +7% и далее по прежним правилам. Стоп не опускается.\n" +
+            "Позиция закрывается виртуально при касании защитного SL. Контроль идёт по свежим WebSocket-ценам, а не только по очередному сканированию."
         ), blue)
+        val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
+        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — разворот подтверждается: виртуальный вход $300. Этап 3 — сильный сигнал: дополнительное подтверждение. До 3 одновременных LONG-позиций."), green)
+        if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после сканирования 200 активных альткоинов Bybit."))
+        for (phase in 3 downTo 1) {
+            val matches = (0 until early.length()).mapNotNull { early.optJSONObject(it) }.filter { it.optInt("phase") == phase }
+            if (matches.isNotEmpty()) section(when (phase) { 3 -> "ЭТАП 3 • СИЛЬНЫЙ СИГНАЛ"; 2 -> "ЭТАП 2 • РАЗВОРОТ ПОДТВЕРЖДАЕТСЯ"; else -> "ЭТАП 1 • НАБЛЮДАЕМ" })
+            matches.forEach { item ->
+                val title = item.optString("symbol") + " • " + item.optInt("score") + "/100"
+                val detail = "Цена: " + String.format(Locale.US, "%.8f", item.optDouble("price")) +
+                    " USDT\n5m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move5m")) +
+                    " • 15m: " + String.format(Locale.US, "%+.2f%%", item.optDouble("move15m")) +
+                    " • объём x" + String.format(Locale.US, "%.2f", item.optDouble("volumeRatio")) +
+                    "\n" + item.optString("reason") +
+                    "\nLIVE Order Flow: " + item.optInt("flowEvidenceScore") + "/25 • " +
+                    (if (item.optBoolean("flowEvidenceComplete")) "полные данные" else "данные неполные") +
+                    "\n" + item.optString("flowEvidenceReason", "LIVE Order Flow ещё не собран для этой монеты.") +
+                    if (phase >= 2) "\nДемо-вход: $300, только виртуально." else "\nВхода нет: ждём подтверждение."
+                card(title, bodyText(detail), if (phase >= 2) green else muted)
+            }
+        }
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
         val data = try {
             org.json.JSONObject(getSharedPreferences("paper", 0).getString("gudinaData", "{}") ?: "{}")
@@ -828,9 +1274,17 @@ class MainActivity : Activity() {
                 val price = item.optDouble("price")
                 val change = item.optDouble("change24h")
                 val subtitle = "${"%.8f".format(Locale.US, price)} USDT • 24ч ${"%+.2f".format(Locale.US, change)}% • оценка ${item.optInt("score")}/100\n$kind • RSI ${"%.1f".format(Locale.US, item.optDouble("rsi"))}"
-                clickableCard(symbol + " • " + gudinaStatusLabel(statusKey), subtitle, tint) {
-                    showGudinaDetail(item)
-                }
+                signalCard(
+                    symbol = symbol,
+                    status = gudinaStatusLabel(statusKey),
+                    subtitle = kind,
+                    price = price,
+                    change24h = change,
+                    score = item.optInt("score"),
+                    rsi = item.optDouble("rsi"),
+                    volumeRatio = item.optDouble("volumeRatio"),
+                    accent = tint
+                ) { showGudinaDetail(item) }
             }
         }
         val upward = (0 until candidates.length()).mapNotNull { candidates.optJSONObject(it) }
@@ -839,7 +1293,11 @@ class MainActivity : Activity() {
             section("СИЛЬНЫЕ ДВИЖЕНИЯ ВВЕРХ")
             upward.forEach { item ->
                 val subtitle = "24ч ${"%+.2f".format(Locale.US, item.optDouble("change24h"))}% • объём x${"%.1f".format(Locale.US, item.optDouble("volumeRatio"))} • не догонять без нового сетапа"
-                clickableCard(item.optString("symbol") + " • ИМПУЛЬС", subtitle, green) { showGudinaDetail(item) }
+                signalCard(
+                    symbol = item.optString("symbol"), status = "ИМПУЛЬС", subtitle = "Сильное движение вверх • не догонять без нового сетапа",
+                    price = item.optDouble("price"), change24h = item.optDouble("change24h"), score = item.optInt("score"),
+                    rsi = item.optDouble("rsi"), volumeRatio = item.optDouble("volumeRatio"), accent = green
+                ) { showGudinaDetail(item) }
             }
         }
         card("КАК ЧИТАТЬ РАДАР", bodyText(
@@ -866,7 +1324,7 @@ class MainActivity : Activity() {
         card("ПОЧЕМУ МОНЕТА ПОПАЛА В РАДАР", bodyText(reasonText.ifBlank { "Недостаточно подтверждающих факторов." }))
         val plannedQty = GudinaPlan.quantity(price)
         card("ПЛАН РУЧНОГО ВХОДА", bodyText(
-            "Расчётный объём: $200 • ориентировочное количество: ${"%.6f".format(Locale.US, plannedQty)} монет.\n" +
+            "Расчётный объём: $300 • ориентировочное количество: ${"%.6f".format(Locale.US, plannedQty)} монет.\n" +
             "Условие подтверждения: закрепление выше ${"%.8f".format(Locale.US, item.optDouble("confirmationPrice"))} USDT.\n" +
             "Уровень отмены сценария: ниже ${"%.8f".format(Locale.US, item.optDouble("invalidationPrice"))} USDT.\n" +
             "Это ориентиры для твоего ручного решения, а не команда на вход и не биржевой ордер."
@@ -1003,17 +1461,24 @@ class MainActivity : Activity() {
     private fun showRisk() {
         section("Риск-контроль", "Защита виртуального капитала")
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        val tpPercent = prefs.getFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
+        val tpPercent = prefs.getFloat("tpPercent", 5.0f)
         card("ТЕКУЩИЙ СЧЁТ", account)
+        content.addView(marketRegimeCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("TAKE PROFIT", bodyText(
-            "Цель прибыли по движению цены: ${"%.1f".format(Locale.US, tpPercent)}%. " +
-            "При достижении цены цели демо-позиция закрывается при следующем обновлении котировок. " +
-            "Настройка применяется к открытым и новым демо-сделкам."
+            "Начальный SL −2%. При +3% стоп переносится на +2%; каждый следующий полный +1 п.п. роста пика повышает SL на +1 п.п. Лестница TP +5% / +7% и далее остаётся без изменений. " +
+            "Позиция закрывается по защитному уровню на свежем WebSocket-тике."
         ), green)
-        content.addView(action(if (kotlin.math.abs(tpPercent - 1.7f) < 0.001f) "✓ TAKE PROFIT 1,7% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 1,7%") {
-            setTakeProfitPercent(1.7f)
+        content.addView(action(if (kotlin.math.abs(tpPercent - 5.0f) < 0.001f) "✓ TAKE PROFIT 5% • АКТИВЕН" else "УСТАНОВИТЬ TAKE PROFIT 5%") {
+            setTakeProfitPercent(5.0f)
         })
-        card("STOP LOSS", bodyText("Фиксированный стоп: 2% от цены входа. Для LONG — ниже входа, для SHORT — выше входа. Стоп расширен относительно прежней настройки по ATR, но денежный риск остаётся ограничен 0,25% демобаланса за счёт автоматического уменьшения размера позиции."), red)
+        card("STOP LOSS", bodyText("Начальный стоп: −2% от цены входа. При достижении +3% стоп переносится в прибыль на +2%; затем повышается на +1 п.п. за каждый следующий полный +1 п.п. роста пика. Стоп не отодвигается назад. Это виртуальное исполнение по поступающим публичным ценам, а не биржевой stop-order."), red)
+        val lastRisk = try { org.json.JSONObject(prefs.getString("lastPortfolioRiskDecision", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val riskStatus = if (lastRisk.has("approved")) {
+            val state = if (lastRisk.optBoolean("approved")) "ВХОД РАЗРЕШЁН" else "ВХОД ЗАБЛОКИРОВАН"
+            "$state\\n${lastRisk.optString("reason")}\\nЭкспозиция после входа: $ ${"%.2f".format(Locale.US, lastRisk.optDouble("projectedExposureUsd"))} (${"%.1f".format(Locale.US, lastRisk.optDouble("projectedExposurePct"))}%)"
+        } else "Проверка портфеля появится после первого подходящего сигнала."
+        card("ПОСЛЕДНЯЯ ПРОВЕРКА ПОРТФЕЛЯ", bodyText(riskStatus), if (lastRisk.optBoolean("approved")) green else blue)
         card("ОСТАЛЬНЫЕ ОГРАНИЧЕНИЯ", bodyText("• Риск на сделку: максимум 0,25% виртуального баланса\n• Stop Loss: 2% движения цены\n• Максимальная экспозиция: 1x баланса\n• Дневной стоп: 1% реализованного PnL\n• До 3 одновременных позиций\n• Не более 10 входов в день\n• Пауза 30 минут после убытка\n• Остановка после 3 убытков подряд"))
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
         card("ВАЖНО", bodyText("Только деморежим. Реальные ордера на биржу не отправляются. Контроль TP/SL происходит при обновлении рыночных данных; при резком движении и задержке сети фактическая виртуальная цена выхода может отличаться от уровня стопа или цели."))
@@ -1026,7 +1491,7 @@ class MainActivity : Activity() {
             for (i in 0 until positions.length()) {
                 val pos = positions.optJSONObject(i) ?: continue
                 val entry = pos.optDouble("entry")
-                if (entry > 0.0) {
+                if (entry > 0.0 && !pos.optBoolean("trailingActive", false)) {
                     pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, pos.optString("side"), percent.toDouble()))
                 }
             }
@@ -1042,7 +1507,7 @@ class MainActivity : Activity() {
 
     private fun migrateRiskProfile() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
-        if (prefs.getInt("riskProfileVersion", 0) >= 2) return
+        if (prefs.getInt("riskProfileVersion", 0) >= 3) return
         try {
             val positions = org.json.JSONArray(prefs.getString("positions", "[]"))
             for (i in 0 until positions.length()) {
@@ -1052,11 +1517,11 @@ class MainActivity : Activity() {
                 val isLong = pos.optString("side") == "LONG"
                 pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
                 pos.put("sl", DemoTradeConfig.stopPrice(entry, if (isLong) "LONG" else "SHORT"))
-                pos.put("tp", DemoTradeConfig.takeProfitPrice(entry, if (isLong) "LONG" else "SHORT"))
+                pos.put("tp", entry * if (isLong) 1.05 else 0.95)
             }
             prefs.edit()
-                .putFloat("tpPercent", DemoTradeConfig.TAKE_PROFIT_PERCENT.toFloat())
-                .putInt("riskProfileVersion", 2)
+                .putFloat("tpPercent", 5.0f)
+                .putInt("riskProfileVersion", 3)
                 .putString("positions", positions.toString())
                 .apply()
         } catch (e: Exception) {
@@ -1138,7 +1603,7 @@ class MainActivity : Activity() {
         section("Настройки и информация", "Источники данных и ограничения")
         card("ИСТОЧНИКИ", bodyText("Бесплатные публичные данные Bybit и RSS. Частный API-ключ не требуется."))
         card("ВОЗМОЖНОСТИ", bodyText("Подключены технические сигналы, тестирование стратегий, новостной индекс и радар новых листингов/резких движений."))
-        card("ЧТО ЕЩЁ НЕ ПОДКЛЮЧЕНО", bodyText("Графики TradingView, полноценный order flow, лидерборд трейдеров и настоящий LLM пока не подключены."))
+        card("ЧТО ЕЩЁ НЕ ПОДКЛЮЧЕНО", bodyText("Графики TradingView, лидерборд публичных трейдеров и облачная LLM-модель. Order Flow LIVE и локальный AI Sentinel работают на публичных данных и статистике демо-журнала."))
         card("ФОНОВАЯ РАБОТА", bodyText("Android может задерживать фоновые обновления. При открытом приложении данные обновляются примерно раз в минуту."))
     }
 
@@ -1170,17 +1635,46 @@ class MainActivity : Activity() {
 
     private fun renderContent() {
         val p = getSharedPreferences("paper", 0)
-        val balance = p.getFloat("balance", 1000f)
+        val balance = p.getFloat("balance", 3000f)
         val daily = p.getFloat("daily", 0f)
         val trades = p.getInt("trades", 0)
-        account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Входов: $trades"
+        val livePositionsForPnl = org.json.JSONArray(p.getString("positions", "[]"))
+        var liveUnrealized = 0.0
+        var liveExposure = 0.0
+        for (i in 0 until livePositionsForPnl.length()) {
+            val item = livePositionsForPnl.optJSONObject(i) ?: continue
+            val entryPrice = item.optDouble("entry")
+            val markPrice = item.optDouble("markPrice", entryPrice)
+            val notional = item.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+            if (entryPrice > 0.0 && markPrice > 0.0) liveUnrealized += notional * (markPrice / entryPrice - 1.0)
+            liveExposure += notional
+        }
+        val unrealizedSign = if (liveUnrealized >= 0.0) "+" else "−"
+        account.text = "Баланс: $ ${"%.2f".format(Locale.US, balance)}   •   Сегодня: $ ${"%.2f".format(Locale.US, daily)}   •   Открытый P/L: $unrealizedSign$ ${"%.2f".format(Locale.US, kotlin.math.abs(liveUnrealized))}   •   Входов: $trades"
         val openPositions = org.json.JSONArray(p.getString("positions", "[]"))
-        position.text = if (openPositions.length() == 0) "Открытых позиций нет" else
-            (0 until openPositions.length()).mapNotNull { i ->
-                openPositions.optJSONObject(i)?.let { j ->
-                    "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\nВход: ${j.optDouble("entry")}   •   SL: ${j.optDouble("sl")}   •   TP: ${j.optDouble("tp")}"
-                }
-            }.joinToString("\n\n")
+        var floatingPnl = 0.0
+        var floatingNotional = 0.0
+        val positionLines = (0 until openPositions.length()).mapNotNull { i ->
+            openPositions.optJSONObject(i)?.let { j ->
+                val entryPrice = j.optDouble("entry")
+                val markPrice = j.optDouble("markPrice", entryPrice)
+                val notional = j.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+                val gainPct = if (entryPrice > 0.0 && markPrice > 0.0) (markPrice / entryPrice - 1.0) * 100.0 else 0.0
+                val pnlUsd = notional * gainPct / 100.0
+                floatingPnl += pnlUsd
+                floatingNotional += notional
+                val sign = if (gainPct >= 0.0) "+" else ""
+                "${i + 1}. ${j.optString("side")}  ${j.optString("sym")}\n" +
+                    "Вход: ${"%.8f".format(Locale.US, entryPrice)} • Текущая: ${"%.8f".format(Locale.US, markPrice)}\n" +
+                    "P/L: $sign${"%.2f".format(Locale.US, gainPct)}%  |  ${if (pnlUsd >= 0) "+" else "−"}${"%.2f".format(Locale.US, kotlin.math.abs(pnlUsd))}\n" +
+                    "SL: ${"%.8g".format(Locale.US, j.optDouble("sl"))} • TP-ориентир: ${"%.8g".format(Locale.US, j.optDouble("tp"))} • трейлинг: ${if (j.optBoolean("trailingActive", false)) "шаг ${j.optInt("trailingStep")}" else "ожидает +5%"}"
+            }
+        }
+        position.text = if (positionLines.isEmpty()) "Открытых позиций нет" else
+            positionLines.joinToString("\n\n") + "\n\nПЛАВАЮЩИЙ РЕЗУЛЬТАТ: " +
+                (if (floatingPnl >= 0) "+" else "−") + "$" + "%.2f".format(Locale.US, kotlin.math.abs(floatingPnl)) +
+                " (" + (if (floatingNotional > 0.0 && floatingPnl >= 0) "+" else "") +
+                "%.2f".format(Locale.US, if (floatingNotional > 0.0) floatingPnl / floatingNotional * 100.0 else 0.0) + "%)"
         signals.text = p.getString("signals", "Пока нет сигналов") ?: ""
         news.text = "Новостной индекс: ${p.getInt("newsScore", 0)}\n" + (p.getString("news", "Новостей пока нет") ?: "")
         tests.text = p.getString("backtest", "Исторический тест ещё не готов") ?: ""
@@ -1188,7 +1682,11 @@ class MainActivity : Activity() {
         val lines = mutableListOf<String>()
         for (i in history.length() - 1 downTo 0) {
             val x = history.optJSONObject(i) ?: continue
-            lines.add("${x.optString("event")}  ${x.optString("symbol")}  ${x.optString("side")}\nЦена: ${"%.5f".format(Locale.US, x.optDouble("entry"))} • ${x.optString("reason")} • PnL: ${"%.2f".format(Locale.US, x.optDouble("pnl"))}")
+            val realizedPct = x.optDouble("pnlPct", x.optDouble("exitPct", 0.0))
+            val realizedPnl = x.optDouble("pnl")
+            lines.add("${if (x.optString("event") == "CLOSE") "ДЕМО ВЫХОД" else x.optString("event")}  ${x.optString("symbol")}  ${x.optString("side")}\nЦена входа: ${"%.5f".format(Locale.US, x.optDouble("entry"))}" +
+                (if (x.optString("event") == "CLOSE") " • Выход: ${"%.5f".format(Locale.US, x.optDouble("exit"))}" else "") +
+                " • ${x.optString("reason")}\nРезультат: ${if (realizedPnl >= 0) "+" else "−"}${"%.2f".format(Locale.US, kotlin.math.abs(realizedPnl))} (${if (realizedPct >= 0) "+" else ""}${"%.2f".format(Locale.US, realizedPct)}%)")
             if (lines.size >= 10) break
         }
         journal.text = if (lines.isEmpty()) "История пока пуста — ожидаем первые демо-сделки." else lines.joinToString("\n\n")
@@ -1218,7 +1716,11 @@ class MainActivity : Activity() {
             if (decisionLines.size >= 48) break
         }
         decisions.text = if (decisionLines.isEmpty()) "Пока нет сохранённых решений. После сканирования здесь появятся сигналы с объяснениями и графиками." else decisionLines.joinToString("\\n")
-        if (content.childCount > 0) showTab(currentTab)
+        if (content.childCount > 0) {
+            val savedScroll = if (::mainScroll.isInitialized) mainScroll.scrollY else 0
+            showTab(currentTab)
+            if (::mainScroll.isInitialized) mainScroll.post { mainScroll.scrollTo(0, savedScroll) }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -1227,7 +1729,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         handler.removeCallbacks(loop)
-        handler.postDelayed(loop, 60_000)
+        handler.postDelayed(loop, 2_000L)
     }
 
     override fun onStop() {
@@ -1237,6 +1739,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // A dataSync foreground service can be stopped by Android's time limits.
+        // Re-request it whenever the user brings the app back to the foreground.
+        try {
+            val serviceIntent = android.content.Intent(this, MarketForegroundService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+        } catch (e: Exception) {
+            Log.e("BybitAITrader", "Не удалось восстановить фоновый сервис при возврате в приложение", e)
+        }
         if (::content.isInitialized) render()
     }
 
