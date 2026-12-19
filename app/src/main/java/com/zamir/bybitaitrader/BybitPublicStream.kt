@@ -23,6 +23,7 @@ object BybitPublicStream {
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
+    private val candleSeedExecutor = Executors.newFixedThreadPool(2)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
     private val recoveryGeneration = AtomicLong(0L)
@@ -132,7 +133,7 @@ object BybitPublicStream {
     private fun seedOneMinuteHistory(symbol: String) {
         val key = "$symbol:1"
         if (!candleSeedInFlight.add(key)) return
-        recoveryExecutor.execute {
+        candleSeedExecutor.execute {
             try {
                 val now = System.currentTimeMillis()
                 val response = MarketEngine.getPublicApiJson(
