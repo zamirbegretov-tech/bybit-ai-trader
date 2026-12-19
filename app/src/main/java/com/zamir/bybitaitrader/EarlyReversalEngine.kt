@@ -153,7 +153,7 @@ object EarlyReversalEngine {
             .sortedWith(compareByDescending<Candidate> { it.phase }
                 .thenByDescending { it.score }
                 .thenByDescending { it.flowEvidenceScore })
-            .take(20)
+            .take(200)
         prefs.edit()
             .putString("earlyReversalCandidates", JSONArray().also { a ->
                 top.forEach { x -> a.put(JSONObject()
@@ -277,21 +277,15 @@ object EarlyReversalEngine {
         val executionReadyCount = candidates.count {
             it.phase >= 2 && it.price.isFinite() && it.price > 0.0 && it.executionCostReady
         }
-        val cooldownReadyCount = candidates.count { candidate ->
+        val reentryEligibleCount = candidates.count { candidate ->
             candidate.phase >= 2 && candidate.price.isFinite() && candidate.price > 0.0 &&
-                candidate.executionCostReady && run {
-                    val lastEntryAt = prefs.getLong("longsUdnoLastEntry_${candidate.symbol}", 0L)
-                    lastEntryAt <= 0L || now < lastEntryAt || now - lastEntryAt >= 15 * 60_000L
-                }
+                candidate.executionCostReady && candidate.symbol !in openSymbols
         }
         // Phase 1 is observation only. New entries require a confirmed reversal (phase 2/3).
         // Rank stronger phase first, then score and independent LIVE flow evidence.
         val selectedEntries = candidates.asSequence()
             .filter { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 && it.executionCostReady }
-            .filter { candidate ->
-                val lastEntryAt = prefs.getLong("longsUdnoLastEntry_${candidate.symbol}", 0L)
-                lastEntryAt <= 0L || now < lastEntryAt || now - lastEntryAt >= 15 * 60_000L
-            }
+            // No artificial per-symbol cooldown in demo mode; an already-open symbol is still deduplicated.
             .filter { openSymbols.add(it.symbol) }
             .sortedWith(
                 compareByDescending<Candidate> { it.phase }
@@ -304,7 +298,7 @@ object EarlyReversalEngine {
             availableSlots == 0 -> "Все пять демо-слотов заняты открытыми позициями."
             phaseReadyCount == 0 -> "Нет подтверждённого разворота фазы 2/3 среди кандидатов."
             executionReadyCount == 0 -> "Сигналы есть, но ждём свежий стакан/поток и допустимый спред."
-            cooldownReadyCount == 0 -> "Кандидаты на повторном 15-минутном cooldown."
+            reentryEligibleCount == 0 -> "Все подтверждённые кандидаты уже находятся в открытых позициях."
             selectedEntries.isEmpty() -> "Подтверждённые кандидаты уже находятся в открытых позициях."
             else -> "Есть подтверждённые кандидаты, демо-вход разрешён."
         }
@@ -312,7 +306,7 @@ object EarlyReversalEngine {
             .put("candidateCount", candidates.size)
             .put("phaseReadyCount", phaseReadyCount)
             .put("executionReadyCount", executionReadyCount)
-            .put("cooldownReadyCount", cooldownReadyCount)
+            .put("reentryEligibleCount", reentryEligibleCount)
             .put("selectedEntries", selectedEntries.size)
             .put("openPositions", remaining.length())
             .put("availableSlots", availableSlots)
@@ -334,7 +328,6 @@ object EarlyReversalEngine {
                 .put("mode", "PAPER").put("status", "Открыта демо")
                 .put("entryEngine", entry.entryEngine))
             tradesToday++
-            editor.putLong("longsUdnoLastEntry_${entry.symbol}", now)
             val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
                 JSONObject().put("approved", true)
