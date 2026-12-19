@@ -56,6 +56,12 @@ object PaperPositionGuardian {
                 }
                 found = true
                 val side = position.optString("side", "LONG")
+                val entryExchange = position.optString("entryExchange", "BYBIT")
+                val tickExchange = if (source.startsWith("BINANCE:")) "BINANCE" else "BYBIT"
+                if (entryExchange != tickExchange) {
+                    remaining.put(position)
+                    continue
+                }
                 val entry = position.optDouble("entry", 0.0)
                 if (entry <= 0.0 || side != "LONG") {
                     remaining.put(position)
@@ -71,9 +77,9 @@ object PaperPositionGuardian {
                     currentPrice = price,
                     peakPrice = peakPrice,
                     previousStopPrice = position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)),
-                    candles = BybitPublicStream.liveCandleSeries(symbol, now),
-                    book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
-                    flow = BybitPublicStream.liveMarketIntelligence(symbol, now),
+                    candles = MarketDataRouter.liveCandleSeries(symbol, now),
+                    book = MarketDataRouter.liveOrderBookMetrics(symbol, now),
+                    flow = MarketDataRouter.liveMarketIntelligence(symbol, now),
                     nowMs = now
                 )
                 val protected = adaptive.stopGainPct
