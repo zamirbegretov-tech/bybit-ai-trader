@@ -48,8 +48,8 @@ object ImpulseHunterEngine {
 
         val oneTotal = flow.oneMinute.buyVolume + flow.oneMinute.sellVolume
         val fiveTotal = flow.fiveMinutes.buyVolume + flow.fiveMinutes.sellVolume
-        if (flow.oneMinute.tradeCount < 5 || oneTotal <= 0.0 || fiveTotal <= 0.0) return null
-        val buyImbalance = (flow.oneMinute.buyVolume - flow.oneMinute.sellVolume) / oneTotal
+        if (flow.thirtySeconds.tradeCount < 3 || flow.oneMinute.tradeCount < 5 || oneTotal <= 0.0 || fiveTotal <= 0.0) return null
+        val microImbalance = flow.thirtySeconds.buyImbalance\n        val buyImbalance = (flow.oneMinute.buyVolume - flow.oneMinute.sellVolume) / oneTotal
         val fiveImbalance = (flow.fiveMinutes.buyVolume - flow.fiveMinutes.sellVolume) / fiveTotal
         val bookImbalance = book.imbalance
         val mid = (book.bestBid + book.bestAsk) / 2.0
@@ -59,7 +59,7 @@ object ImpulseHunterEngine {
 
         var score = 0
         if (compression) score += 12
-        if (buyImbalance >= 0.12) score += 18
+        if (microImbalance >= 0.18) score += 18\n        if (buyImbalance >= 0.12) score += 12
         if (fiveImbalance >= 0.05) score += 10
         if (bookImbalance >= 0.10) score += 15
         if (micropriceBullish) score += 8
@@ -67,12 +67,12 @@ object ImpulseHunterEngine {
         if (move1 >= 0.05 && move1 <= 0.65) score += 8
         if (volumeRatio >= 1.25) score += 8
         if (!spreadSafe) score -= 25
-        if (buyImbalance < -0.05 || fiveImbalance < -0.05) score -= 20
+        if (microImbalance < -0.08 || buyImbalance < -0.05 || fiveImbalance < -0.05) score -= 20
         score = score.coerceIn(0, 100)
 
-        val prelaunch = compression && buyImbalance >= 0.12 && bookImbalance >= 0.10 &&
+        val prelaunch = compression && microImbalance >= 0.18 && buyImbalance >= 0.08 && bookImbalance >= 0.10 &&
             micropriceBullish && vwapBullish && spreadSafe
-        val launch = breakout && volumeRatio >= 1.35 && buyImbalance >= 0.15 &&
+        val launch = breakout && volumeRatio >= 1.35 && microImbalance >= 0.12 && buyImbalance >= 0.12 &&
             bookImbalance >= 0.08 && spreadSafe && score >= 65
         val stage = when {
             launch -> 3
@@ -86,7 +86,7 @@ object ImpulseHunterEngine {
             3 -> "ЗАПУСК: пробой локального максимума + объём ${"%.2f".format(java.util.Locale.US, volumeRatio)}× и LIVE-покупки."
             2 -> "ПРЕДИМПУЛЬС: сжатие диапазона, покупательский CVD, поддержка стакана и цена выше VWAP."
             else -> "ПОДГОТОВКА: ранние признаки спроса есть, но полного подтверждения запуска нет."
-        } + " CVD 1m ${"%.2f".format(java.util.Locale.US, buyImbalance)}, стакан ${"%.2f".format(java.util.Locale.US, bookImbalance)}, спред ${"%.3f".format(java.util.Locale.US, book.spreadPct)}%."
+        } + " CVD 30s ${"%.2f".format(java.util.Locale.US, microImbalance)}, CVD 1m ${"%.2f".format(java.util.Locale.US, buyImbalance)}, стакан ${"%.2f".format(java.util.Locale.US, bookImbalance)}, спред ${"%.3f".format(java.util.Locale.US, book.spreadPct)}%."
 
         return ImpulseCandidate(symbol, price, stage, score, move1, move3, move5,
             buyImbalance, bookImbalance, reason)
