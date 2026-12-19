@@ -13,7 +13,7 @@ import kotlin.math.max
  */
 object PaperPositionGuardian {
     private const val INITIAL_TARGET_PCT = 5.0
-    private const val INITIAL_STOP_PCT = 2.0
+    private const val INITIAL_STOP_PCT = DemoTradeConfig.STOP_LOSS_PERCENT
     private const val POSITION_USD = 300.0
     private const val PERSIST_INTERVAL_MS = 250L
     private val lastPersistAt = ConcurrentHashMap<String, Long>()
@@ -70,7 +70,7 @@ object PaperPositionGuardian {
                     entryPrice = entry,
                     currentPrice = price,
                     peakPrice = peakPrice,
-                    previousStopPrice = position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)),
+                    previousStopPrice = if (position.optBoolean("trailingActive", false)) position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)) else entry * (1.0 - INITIAL_STOP_PCT / 100.0),
                     candles = BybitPublicStream.liveCandleSeries(symbol, now),
                     book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
                     flow = BybitPublicStream.liveMarketIntelligence(symbol, now),

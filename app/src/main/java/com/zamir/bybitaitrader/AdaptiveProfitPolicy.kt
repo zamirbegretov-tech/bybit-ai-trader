@@ -37,13 +37,13 @@ object AdaptiveProfitPolicy {
         require(currentPrice.isFinite() && currentPrice > 0.0)
         require(peakPrice.isFinite() && peakPrice > 0.0)
 
-        val initialStop = entryPrice * 0.98
+        val initialStop = entryPrice * (1.0 - DemoTradeConfig.STOP_LOSS_PERCENT / 100.0)
         val peakGainPct = (peakPrice / entryPrice - 1.0) * 100.0
         val previous = previousStopPrice?.takeIf { it.isFinite() && it > 0.0 }
         if (peakGainPct < ACTIVATION_GAIN_PCT) {
             val stop = max(initialStop, previous ?: initialStop)
             return Decision(false, stop, (stop / entryPrice - 1.0) * 100.0,
-                null, 2.0, false, "Начальная защита −2%; адаптивный трейлинг включится после +1.5%", 0)
+                null, 2.0, false, "Начальная защита −${DemoTradeConfig.STOP_LOSS_PERCENT}%; адаптивный трейлинг включится после +1.5%", 0)
         }
 
         val validFlow = flow?.takeIf {

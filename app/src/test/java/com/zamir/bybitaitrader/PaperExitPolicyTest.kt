@@ -9,13 +9,13 @@ class PaperExitPolicyTest {
         assertEquals("Цель прибыли +5.0%", PaperExitPolicy.exitReason(5.0))
     }
 
-    @Test fun closesAtTwoPercentStopLoss() {
-        assertEquals("Стоп-лосс -2.0%", PaperExitPolicy.exitReason(-2.0))
+    @Test fun closesAtSixPercentStopLoss() {
+        assertEquals("Стоп-лосс -6.0%", PaperExitPolicy.exitReason(-6.0))
     }
 
     @Test fun doesNotCloseInsideRiskBand() {
         assertNull(PaperExitPolicy.exitReason(1.5))
-        assertNull(PaperExitPolicy.exitReason(-1.99))
+        assertNull(PaperExitPolicy.exitReason(-5.99))
     }
 
     @Test fun openEndedModeDoesNotCloseAtAnyFixedProfitPercent() {

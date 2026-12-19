@@ -5,7 +5,7 @@ object PaperExitPolicy {
     fun exitReason(
         currentGainPct: Double,
         takeProfitPct: Double? = 5.0,
-        stopLossPct: Double = 2.0,
+        stopLossPct: Double = DemoTradeConfig.STOP_LOSS_PERCENT,
         trailingFloorPct: Double? = null
     ): String? {
         if (!currentGainPct.isFinite() || !stopLossPct.isFinite() || stopLossPct <= 0.0) return null
