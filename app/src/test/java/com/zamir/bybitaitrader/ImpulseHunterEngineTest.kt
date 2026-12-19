@@ -27,13 +27,13 @@ class LongsAtBottomImpulseAnalysisTest {
     )
 
     @Test fun onlyConfirmedLaunchCanOpenDemoPosition() {
-        assertTrue(ImpulseHunterEngine.isAutoEntryEligible(candidate()))
-        assertFalse(ImpulseHunterEngine.isAutoEntryEligible(candidate(stage = 2)))
-        assertFalse(ImpulseHunterEngine.isAutoEntryEligible(candidate(score = 64)))
+        assertTrue(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate()))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(stage = 2)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(score = 64)))
     }
 
     @Test fun staleExecutionConditionsBlockAutomaticEntry() {
-        assertFalse(ImpulseHunterEngine.isAutoEntryEligible(candidate(executionReady = false)))
-        assertFalse(ImpulseHunterEngine.isAutoEntryEligible(candidate(spreadPct = 0.20)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(executionReady = false)))
+        assertFalse(LongsAtBottomImpulseAnalysis.isAutoEntryEligible(candidate(spreadPct = 0.20)))
     }
 }
