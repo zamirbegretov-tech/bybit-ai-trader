@@ -314,11 +314,14 @@ object EarlyReversalEngine {
                         .put("entryQualityApproved", entry.entryQualityApproved)
                         .put("entryQualityReason", entry.entryQualityReason)
                         .put("liquidityTrapScore", entry.liquidityTrapScore)
+                        .put("alternativeDataScore", entry.alternativeDataScore)
+                        .put("alternativeDataPhase", entry.alternativeDataPhase)
+                        .put("alternativeDataReason", entry.alternativeDataReason)
                         .put("mode", "PAPER").put("status", "Открыта демо"))
                     tradesToday++
                     history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
                         .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                        .put("reason", "Строгий LIVE-фильтр пройден: ${entry.entryQualityReason}. Портфель: ${riskDecision.reason}. ${entry.reason}").put("time", now))
+                        .put("reason", "Строгий LIVE-фильтр пройден: ${entry.entryQualityReason}. Альтернативные данные: ${entry.alternativeDataPhase} (${entry.alternativeDataScore}/100). ${entry.alternativeDataReason}. Портфель: ${riskDecision.reason}. ${entry.reason}").put("time", now))
                 } else {
                     editor.putString("lastEntryBlockedReason", riskDecision.reason)
                 }

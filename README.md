@@ -20,7 +20,7 @@
 ## Adaptive Multi-Layer Profit Guardian (0.10.23)
 
 - Paper-only, open-ended profit management: no fixed take-profit closes the position.
-- Initial protective stop remains at -2% until the best observed gain reaches +1.5%.
+- Initial protective stop remains at -6% until the best observed gain reaches +1.5%.
 - After activation, the stop locks at least +0.10% and can only move upward.
 - The trailing distance uses confirmed 1-minute ATR (14 true ranges) and a confirmed recent swing low when fresh, gap-free candle data is available.
 - Baseline ATR distance is 2.0x; it tightens to 1.65x when fresh 1-minute sell flow and negative order-book imbalance agree, and to 1.35x when 5-minute sell flow confirms as well.
