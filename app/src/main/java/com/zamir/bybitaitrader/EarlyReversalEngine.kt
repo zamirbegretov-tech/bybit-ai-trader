@@ -15,7 +15,7 @@ import kotlin.math.min
 object EarlyReversalEngine {
     private const val START_BALANCE = 3000.0
     private const val POSITION_USD = 300.0
-    private const val BASE_TARGET = 5.0
+    private const val BASE_TARGET = 2.0
     private const val STOP_LOSS = 2.0
     private const val MAX_OPEN_POSITIONS = 3
 
