@@ -222,9 +222,9 @@ object EarlyReversalEngine {
                 currentPrice = price,
                 peakPrice = peakPrice,
                 previousStopPrice = p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)),
-                candles = MarketDataRouter.liveCandleSeries(symbol, now),
-                book = MarketDataRouter.liveOrderBookMetrics(symbol, now),
-                flow = MarketDataRouter.liveMarketIntelligence(symbol, now),
+                candles = MarketDataRouter.liveCandleSeriesFor(p.optString("entryExchange", "BYBIT"), symbol, now),
+                book = MarketDataRouter.liveOrderBookMetricsFor(p.optString("entryExchange", "BYBIT"), symbol, now),
+                flow = MarketDataRouter.liveMarketIntelligenceFor(p.optString("entryExchange", "BYBIT"), symbol, now),
                 nowMs = now
             )
             val exitReason = PaperExitPolicy.exitReason(
