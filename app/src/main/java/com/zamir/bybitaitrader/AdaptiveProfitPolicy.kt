@@ -2,15 +2,14 @@ package com.zamir.bybitaitrader
 
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.floor
 
 /**
  * Paper-only adaptive trailing policy. No fixed profit target.
  * The stop is monotonic: once raised, it can never be lowered.
  */
 object AdaptiveProfitPolicy {
-    const val ACTIVATION_GAIN_PCT = 3.0
-    private const val MIN_LOCKED_GAIN_PCT = 0.10
+    const val ACTIVATION_GAIN_PCT = 2.0
+    private const val MIN_LOCKED_GAIN_PCT = 1.0
 
     data class Decision(
         val active: Boolean,
@@ -43,7 +42,7 @@ object AdaptiveProfitPolicy {
         if (peakGainPct < ACTIVATION_GAIN_PCT) {
             val stop = max(initialStop, previous ?: initialStop)
             return Decision(false, stop, (stop / entryPrice - 1.0) * 100.0,
-                null, 2.0, false, "Начальная защита −2%; фиксация прибыли включится после +3%", 0)
+                null, 2.0, false, "Начальная защита −2%; трейлинг включится после +2%", 0)
         }
 
         val validFlow = flow?.takeIf {
@@ -75,28 +74,18 @@ object AdaptiveProfitPolicy {
         val atrStop = if (atr != null) peakPrice - atr * multiplier else null
         val swingLow = confirmed.takeLast(5).takeIf { it.size >= 3 }?.minOfOrNull { it.low }
         // Keep a small buffer below the confirmed swing low to avoid exiting on a single touch.
-        val structureStop = swingLow?.let { it * 0.998 }?.takeIf { it > entryPrice * (1.0 + MIN_LOCKED_GAIN_PCT / 100.0) }
-
-        // At +3% peak lock +2%; each additional full +1 percentage point
-        // raises the guaranteed floor by another +1 point. The floor is monotonic.
-        val lockedFloorPct = floor(peakGainPct - 1.0 + 1e-9).coerceAtLeast(2.0)
-        var candidate = entryPrice * (1.0 + lockedFloorPct / 100.0)
-        if (atrStop != null && atrStop.isFinite()) candidate = max(candidate, atrStop)
-        if (structureStop != null && structureStop.isFinite()) candidate = max(candidate, structureStop)
-        // Do not place a newly calculated stop above the current quote; retain the old stop
-        // instead, which may legitimately trigger if price has already crossed it.
-        if (candidate > currentPrice && (previous == null || previous <= currentPrice)) {
-            candidate = currentPrice * 0.999
-        }
+        // Exact one-percentage-point trailing gap from the best observed gain.
+        // ATR and order-flow remain diagnostics only; they cannot tighten this user-defined gap.
+        val lockedFloorPct = (peakGainPct - MIN_LOCKED_GAIN_PCT).coerceAtLeast(MIN_LOCKED_GAIN_PCT)
+        val candidate = entryPrice * (1.0 + lockedFloorPct / 100.0)
+        // Monotonic stop: never lower it, even if a later tick arrives after a pullback.
         val stop = max(previous ?: 0.0, candidate)
         val stopGain = (stop / entryPrice - 1.0) * 100.0
         val step = floor((peakGainPct - ACTIVATION_GAIN_PCT + 1e-9).coerceAtLeast(0.0)).toInt()
         val reason = when {
             flowStronglyWeak -> "Поток продавцов подтверждён в 1м/5м и стакан ослаб — стоп подтянут"
             flowWeak -> "Покупательский поток ослаб и дисбаланс стакана отрицательный — защита ускорена"
-            atrPct != null && structureStop != null -> "Стоп по ATR + подтверждённой структуре; поток не требует ускорения"
-            atrPct != null -> "Стоп по ATR; структура ещё не подтверждена"
-            else -> "Прибыль защищена на +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%; ждём свежие свечи для ATR и структуры"
+            else -> "Трейлинг: защита на 1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
         }
         return Decision(true, stop, stopGain, atrPct, multiplier, flowWeak, reason, step)
     }
