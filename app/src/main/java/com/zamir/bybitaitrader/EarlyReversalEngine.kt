@@ -17,6 +17,7 @@ object EarlyReversalEngine {
     private const val POSITION_USD = 300.0
     private const val BASE_TARGET = 5.0
     private const val STOP_LOSS = 2.0
+    private const val MAX_OPEN_POSITIONS = 3
 
     // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
     // for the scanner's network-heavy candidate analysis.
@@ -222,16 +223,32 @@ object EarlyReversalEngine {
                 remaining.put(p)
             }
         }
-        // Unrestricted virtual testing: no daily trade, open-position,
-        // exposure or daily-loss limits. Prevent only duplicate positions per symbol.
+        // Demo testing remains unrestricted by daily trade/exposure/loss rules,
+        // but the hard concurrent-position cap is always enforced.
         val enabled = true
         val day = now / 86_400_000L
         val savedDay = prefs.getLong("demoDay", day)
         var tradesToday = if (savedDay == day) prefs.getInt("demoTradesToday", 0) else 0
         if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
-        val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
-        val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
-        if (entry != null) {
+
+        val openSymbols = (0 until remaining.length())
+            .mapNotNull { remaining.optJSONObject(it)?.optString("sym")?.takeIf(String::isNotBlank) }
+            .toMutableSet()
+        val availableSlots = (MAX_OPEN_POSITIONS - remaining.length()).coerceAtLeast(0)
+        // Phase 1 is observation only. New entries require a confirmed reversal (phase 2/3).
+        // Rank stronger phase first, then score and independent LIVE flow evidence.
+        val selectedEntries = candidates.asSequence()
+            .filter { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 }
+            .filter { openSymbols.add(it.symbol) }
+            .sortedWith(
+                compareByDescending<Candidate> { it.phase }
+                    .thenByDescending { it.score }
+                    .thenByDescending { if (it.flowEvidenceComplete) it.flowEvidenceScore else -1 }
+            )
+            .take(availableSlots)
+            .toList()
+
+        selectedEntries.forEach { entry ->
             remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
                 .put("entry", entry.price).put("markPrice", entry.price).put("notional", POSITION_USD)
                 .put("qty", POSITION_USD / entry.price).put("peakGainPct", 0.0)
@@ -241,18 +258,31 @@ object EarlyReversalEngine {
                 .put("entryPhase", entry.phase).put("entryScore", entry.score)
                 .put("entryVolumeRatio", entry.volumeRatio)
                 .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
+                .put("entryFlowEvidenceScore", entry.flowEvidenceScore)
+                .put("entryFlowEvidenceComplete", entry.flowEvidenceComplete)
                 .put("mode", "PAPER").put("status", "Открыта демо"))
             tradesToday++
+            val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
                 JSONObject().put("approved", true)
-                    .put("reason", "Ограничения демо-режима отключены пользователем")
-                    .put("currentExposureUsd", 0.0)
-                    .put("projectedExposureUsd", POSITION_USD)
-                    .put("projectedExposurePct", if (balance > 0.0) POSITION_USD / balance * 100.0 else 0.0)
+                    .put("reason", "Подтверждённый разворот • лимит одновременно открытых позиций: $MAX_OPEN_POSITIONS")
+                    .put("currentExposureUsd", currentExposure)
+                    .put("projectedExposureUsd", currentExposure + POSITION_USD)
+                    .put("projectedExposurePct", if (balance > 0.0) (currentExposure + POSITION_USD) / balance * 100.0 else 0.0)
                     .put("time", now).toString())
-            history.put(JSONObject().put("event", "DEMO ВХОД").put("symbol", entry.symbol)
+            history.put(JSONObject().put("event", "ДЕМО ВХОД").put("symbol", entry.symbol)
                 .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                .put("reason", "Демо-лимиты отключены. ${entry.reason}").put("time", now))
+                .put("reason", "Подтверждённый разворот, отбор лучших сигналов. ${entry.reason}")
+                .put("entryPhase", entry.phase).put("entryScore", entry.score).put("time", now))
+        }
+        if (availableSlots == 0) {
+            editor.putString("lastPortfolioRiskDecision",
+                JSONObject().put("approved", false)
+                    .put("reason", "Достигнут жёсткий лимит $MAX_OPEN_POSITIONS открытых демо-позиций")
+                    .put("currentExposureUsd", remaining.length() * POSITION_USD)
+                    .put("projectedExposureUsd", remaining.length() * POSITION_USD)
+                    .put("projectedExposurePct", if (balance > 0.0) remaining.length() * POSITION_USD / balance * 100.0 else 0.0)
+                    .put("time", now).toString())
         }
         editor.putFloat("balance", balance.toFloat())
             .putString("positions", remaining.toString())
