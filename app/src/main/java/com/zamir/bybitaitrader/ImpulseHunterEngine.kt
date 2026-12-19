@@ -18,11 +18,11 @@ object ImpulseHunterEngine {
     private const val MAX_EXPOSURE_PCT = 50.0
     private const val ENTRY_COOLDOWN_MS = 15 * 60_000L
 
-    private data class Aggregate(val open: Double, val high: Double, val low: Double,
+    internal data class AggregatedCandle(val open: Double, val high: Double, val low: Double,
         val close: Double, val volume: Double, val startTimeMs: Long)
 
     /** Builds exact 3m/5m/30m OHLCV bars from contiguous confirmed 1m exchange candles. */
-    private fun aggregate(candles: List<MarketCandle>, minutes: Int): List<Aggregate> {
+    internal fun aggregateCandles(candles: List<MarketCandle>, minutes: Int): List<AggregatedCandle> {
         val intervalMs = minutes * 60_000L
         val confirmed = candles.filter { it.confirmed }.sortedBy { it.startTimeMs }
         return confirmed.groupBy { it.startTimeMs / intervalMs * intervalMs }
@@ -30,7 +30,7 @@ object ImpulseHunterEngine {
                 val bars = group.sortedBy { it.startTimeMs }
                 if (bars.size != minutes || bars.first().startTimeMs != bucketStart) return@mapNotNull null
                 if (bars.zipWithNext().any { (a, b) -> b.startTimeMs - a.startTimeMs != 60_000L }) return@mapNotNull null
-                Aggregate(bars.first().open, bars.maxOf { it.high }, bars.minOf { it.low },
+                AggregatedCandle(bars.first().open, bars.maxOf { it.high }, bars.minOf { it.low },
                     bars.last().close, bars.sumOf { it.volume }, bucketStart)
             }
     }
@@ -49,9 +49,9 @@ object ImpulseHunterEngine {
         val candles = series.candles.takeLast(120)
         val oneMinuteBars = candles.filter { it.confirmed }
         if (oneMinuteBars.size < 30) return null
-        val threeMinute = aggregate(candles, 3)
-        val fiveMinute = aggregate(candles, 5)
-        val thirtyMinute = aggregate(candles, 30)
+        val threeMinute = aggregateCandles(candles, 3)
+        val fiveMinute = aggregateCandles(candles, 5)
+        val thirtyMinute = aggregateCandles(candles, 30)
         if (threeMinute.size < 2 || fiveMinute.size < 2 || thirtyMinute.isEmpty()) return null
 
         val price = book.bestAsk.takeIf { it.isFinite() && it > 0.0 } ?: return null
