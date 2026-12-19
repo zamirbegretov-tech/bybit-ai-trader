@@ -19,6 +19,20 @@ class ActiveAltcoinUniverseTest {
         assertFalse(ActiveAltcoinUniverse.isUsdtLinearPerpetual("LinearPerpetual", "Trading", "USDC", "USDC"))
     }
 
+    @Test fun executionGateAcceptsFreshFlowUpToFifteenSecondsWithThirtySecondTrades() {
+        val now = 1_000_000L
+        val book = OrderBookMetrics(99.99, 100.01, 0.02, 10.0, 9.0, 0.05, 100.005, 1L, 1L, now - 1_000L)
+        val flow = MarketIntelligenceSnapshot(
+            WindowFlow(2.0, 6.0, 4.0, 100.0, 3),
+            WindowFlow(3.0, 16.0, 13.0, 100.0, 8),
+            WindowFlow(4.0, 30.0, 26.0, 100.0, 15),
+            null, 0.1, now - 10_000L, 10_000L, true, true,
+            ThirtySecondFlow(2.0, 3.0, 1.0, 2, 0.5)
+        )
+        assertTrue(ActiveAltcoinUniverse.executionReady(book, flow, now))
+        assertFalse(ActiveAltcoinUniverse.executionReady(book, flow.copy(ageMs = 16_000L), now))
+    }
+
     @Test fun acceptsLiquidAltcoinsWithTightSpread() {
         assertTrue(ActiveAltcoinUniverse.isEligible("SUIUSDT", 25_000_000.0, 1.000, 1.0005))
     }
