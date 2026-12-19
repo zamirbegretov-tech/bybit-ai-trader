@@ -31,7 +31,8 @@ object PaperPositionGuardian {
             !price.isFinite() || price <= 0.0 ||
             !MarketDataFreshness.isTimestampFresh(exchangeTimestampMs, now)) return
         // A delayed ticker/trade event must never roll the mark price backwards.
-        if (!MarketEventOrderGuard.accept(symbol, exchangeTimestampMs)) return
+        val tickExchange = if (source.startsWith("BINANCE:")) "BINANCE" else "BYBIT"
+        if (!MarketEventOrderGuard.accept(symbol, exchangeTimestampMs, tickExchange)) return
 
         // Share only the short portfolio read/write critical section with the scanner.
         // Network-heavy candidate analysis never blocks live WebSocket protection.
@@ -57,7 +58,6 @@ object PaperPositionGuardian {
                 found = true
                 val side = position.optString("side", "LONG")
                 val entryExchange = position.optString("entryExchange", "BYBIT")
-                val tickExchange = if (source.startsWith("BINANCE:")) "BINANCE" else "BYBIT"
                 if (entryExchange != tickExchange) {
                     remaining.put(position)
                     continue
