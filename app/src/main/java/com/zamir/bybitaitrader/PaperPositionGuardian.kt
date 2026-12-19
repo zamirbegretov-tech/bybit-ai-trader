@@ -102,7 +102,7 @@ object PaperPositionGuardian {
                     .put("adaptiveReason", adaptive.reason)
                     .put("sl", stopPrice)
                     .put("takeProfitMode", "FIXED_2_5_WITH_ADAPTIVE_PROTECTION")
-                position.remove("tp")
+                position.put("tp", entry * (1.0 + INITIAL_TARGET_PCT / 100.0))
                 position.put("markPrice", price)
                     .put("markUpdatedAt", now)
                     .put("unrealizedPnl", unrealized)
