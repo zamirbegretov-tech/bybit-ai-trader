@@ -82,26 +82,74 @@ object MarketEngine {
   throw IllegalStateException(lastMessage)
  }
  private fun ema(v:List<Double>,p:Int):Double {val k=2.0/(p+1);var x=v.take(p).average();v.drop(p).forEach{x=it*k+x*(1-k)};return x}
- private fun analyze(sym:String):Signal {val a=api("/v5/market/kline?category=linear&symbol=$sym&interval=15&limit=200").getJSONObject("result").getJSONArray("list");val latestOpen=a.optJSONArray(0)?.optString(0)?.toLongOrNull()?:error("missing candle timestamp");if(!MarketDataFreshness.isFresh(latestOpen,System.currentTimeMillis(),15L*60L*1000L))error("stale market candles");val c=mutableListOf<Double>();val h=mutableListOf<Double>();val l=mutableListOf<Double>();for(i in a.length()-1 downTo 0){val x=a.getJSONArray(i);c.add(x.getString(4).toDouble());h.add(x.getString(2).toDouble());l.add(x.getString(3).toDouble())};if(c.size<40)error("candles");var g=0.0;var loss=0.0;for(i in c.size-14 until c.size){val d=c[i]-c[i-1];if(d>0)g+=d else loss-=d};val r=if(loss==0.0)100.0 else 100-100/(1+(g/14)/(loss/14));val f=ema(c,9);val s=ema(c,21);val atr=(1 until h.size).map{max(h[it]-l[it],max(abs(h[it]-c[it-1]),abs(l[it]-c[it-1])))}.takeLast(14).average();val side=when{f>s&&r in 45.0..70.0->"LONG";f<s&&r in 30.0..55.0->"SHORT";else->"WAIT"};val score=(50+min(30.0,abs(f-s)/c.last()*1500)+abs(r-50)*.35).toInt().coerceIn(0,99);return Signal(sym,c.last(),r,atr,side,score,c)}
+ private fun analyze(sym:String):Signal {val a=MarketDataRouter.publicKlineRows(sym,"15m",200);val latestOpen=a.optJSONArray(0)?.optString(0)?.toLongOrNull()?:error("missing candle timestamp");if(!MarketDataFreshness.isFresh(latestOpen,System.currentTimeMillis(),15L*60L*1000L))error("stale market candles");val c=mutableListOf<Double>();val h=mutableListOf<Double>();val l=mutableListOf<Double>();for(i in a.length()-1 downTo 0){val x=a.getJSONArray(i);c.add(x.getString(4).toDouble());h.add(x.getString(2).toDouble());l.add(x.getString(3).toDouble())};if(c.size<40)error("candles");var g=0.0;var loss=0.0;for(i in c.size-14 until c.size){val d=c[i]-c[i-1];if(d>0)g+=d else loss-=d};val r=if(loss==0.0)100.0 else 100-100/(1+(g/14)/(loss/14));val f=ema(c,9);val s=ema(c,21);val atr=(1 until h.size).map{max(h[it]-l[it],max(abs(h[it]-c[it-1]),abs(l[it]-c[it-1])))}.takeLast(14).average();val side=when{f>s&&r in 45.0..70.0->"LONG";f<s&&r in 30.0..55.0->"SHORT";else->"WAIT"};val score=(50+min(30.0,abs(f-s)/c.last()*1500)+abs(r-50)*.35).toInt().coerceIn(0,99);return Signal(sym,c.last(),r,atr,side,score,c)}
  private fun headlines():Pair<List<String>,Int>{val out=mutableListOf<String>();var score=0;for(feed in listOf("https://www.coindesk.com/arc/outboundfeeds/rss/","https://cointelegraph.com/rss"))try{val p=XmlPullParserFactory.newInstance().newPullParser();p.setInput(get(feed).reader());var e=p.eventType;var item=false;var title="";while(e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT&&out.size<20){if(e==org.xmlpull.v1.XmlPullParser.START_TAG){if(p.name=="item"||p.name=="entry"){item=true;title=""}else if(p.name=="title"&&item)title=p.nextText().trim()}else if(e==org.xmlpull.v1.XmlPullParser.END_TAG&&(p.name=="item"||p.name=="entry")){if(title.isNotBlank()){out.add(title);val t=title.lowercase(Locale.ROOT);score+=listOf("surge","rally","approval","adoption","inflow","bullish").count{t.contains(it)};score-=listOf("crash","hack","lawsuit","ban","outflow","bearish","liquidation").count{t.contains(it)}};item=false};e=p.next()}}catch(_:Exception){};return out.distinct().take(10) to score.coerceIn(-5,5)}
  private fun backtest(c:List<Double>):String {var side=0;var entry=0.0;var wins=0;var n=0;var net=0.0;for(i in 35 until c.size){val s=if(ema(c.take(i),9)>ema(c.take(i),21))1 else -1;if(side!=0&&s!=side){val ret=if(side==1)c[i]/entry-1 else entry/c[i]-1;net+=ret-.0012;n++;if(ret>.0012)wins++;side=0};if(side==0){side=s;entry=c[i]}};return "$n сделок • побед $wins • результат ${"%.2f".format(Locale.US,net*100)}%"}
- @Synchronized fun scan(ctx:Context):String {val prefs=ctx.getSharedPreferences("paper",0);val now=System.currentTimeMillis();val previousScan=prefs.getLong("updated",0L);if(previousScan>0L&&now-previousScan<60_000L)return "ТОП-200 USDT-фьючерсов: последнее сканирование уже выполнено • данные актуальны";val instruments=api("/v5/market/instruments-info?category=linear&contractType=LinearPerpetual&limit=1000").getJSONObject("result").getJSONArray("list");val perpetualUsdtSymbols=(0 until instruments.length()).mapNotNull{i->val x=instruments.getJSONObject(i);val symbol=x.optString("symbol");if(ActiveAltcoinUniverse.isUsdtLinearPerpetual(x.optString("contractType"),x.optString("status"),x.optString("quoteCoin"),x.optString("settleCoin")) && symbol.endsWith("USDT")) symbol else null}.toSet();val arr=api("/v5/market/tickers?category=linear").getJSONObject("result").getJSONArray("list");val pairs=(0 until arr.length()).mapNotNull{val x=arr.getJSONObject(it);val s=x.optString("symbol");val turnover=x.optString("turnover24h").toDoubleOrNull()?:0.0;val change=x.optString("price24hPcnt").toDoubleOrNull()?:0.0;val bid=x.optString("bid1Price").toDoubleOrNull()?:0.0;val ask=x.optString("ask1Price").toDoubleOrNull()?:0.0;if(perpetualUsdtSymbols.contains(s) && ActiveAltcoinUniverse.isEligible(s,turnover,bid,ask)) s to ActiveAltcoinUniverse.activityScore(turnover,change) else null}.sortedByDescending{it.second}.take(200);
- val streamSymbols=pairs.map{it.first}
+ @Synchronized fun scan(ctx:Context):String {
+  val prefs=ctx.getSharedPreferences("paper",0)
+  val now=System.currentTimeMillis()
+  val previousScan=prefs.getLong("updated",0L)
+  if(previousScan>0L&&now-previousScan<60_000L)
+   return "ТОП-200 USDT-фьючерсов: последнее сканирование уже выполнено • данные актуальны"
+  val bybitPairs:List<Pair<String,Double>>? = try {
+   val instruments=api("/v5/market/instruments-info?category=linear&contractType=LinearPerpetual&limit=1000").getJSONObject("result").getJSONArray("list")
+   val perpetualUsdtSymbols=(0 until instruments.length()).mapNotNull{i->
+    val x=instruments.getJSONObject(i)
+    val symbol=x.optString("symbol")
+    if(ActiveAltcoinUniverse.isUsdtLinearPerpetual(x.optString("contractType"),x.optString("status"),x.optString("quoteCoin"),x.optString("settleCoin")) && symbol.endsWith("USDT")) symbol else null
+   }.toSet()
+   val arr=api("/v5/market/tickers?category=linear").getJSONObject("result").getJSONArray("list")
+   (0 until arr.length()).mapNotNull{i->
+    val x=arr.getJSONObject(i);val symbol=x.optString("symbol")
+    val turnover=x.optString("turnover24h").toDoubleOrNull()?:0.0
+    val change=x.optString("price24hPcnt").toDoubleOrNull()?:0.0
+    val bid=x.optString("bid1Price").toDoubleOrNull()?:0.0
+    val ask=x.optString("ask1Price").toDoubleOrNull()?:0.0
+    if(perpetualUsdtSymbols.contains(symbol) && ActiveAltcoinUniverse.isEligible(symbol,turnover,bid,ask))
+     symbol to ActiveAltcoinUniverse.activityScore(turnover,change) else null
+   }.sortedByDescending{it.second}.take(200)
+  } catch(error:Exception) {
+   prefs.edit().putString("lastBybitMarketError",error.message?:error.javaClass.simpleName).apply()
+   null
+  }
+  val pairs:List<Pair<String,Double>> = if(bybitPairs!=null && bybitPairs.isNotEmpty() && BybitPublicStream.isConnected()) {
+   MarketDataRouter.selectBybit(ctx,bybitPairs.map{it.first})
+   prefs.edit().putString("marketDataExchange","BYBIT").putString("marketDataStatus","Bybit Futures LIVE").apply()
+   bybitPairs
+  } else {
+   val binancePairs=try { BinanceMarketData.universe() } catch(error:Exception) {
+    prefs.edit().putString("lastBinanceMarketError",error.message?:error.javaClass.simpleName).apply()
+    emptyList()
+   }
+   if(binancePairs.isNotEmpty()) {
+    MarketDataRouter.selectBinance(ctx,binancePairs.map{it.first})
+    prefs.edit().putString("marketDataExchange","BINANCE").putString("marketDataStatus","Binance USD-M Futures LIVE").apply()
+    binancePairs
+   } else if(bybitPairs!=null && bybitPairs.isNotEmpty()) {
+    MarketDataRouter.selectBybit(ctx,bybitPairs.map{it.first})
+    prefs.edit().putString("marketDataExchange","BYBIT").putString("marketDataStatus","Bybit REST доступен; WebSocket подключается").apply()
+    bybitPairs
+   } else {
+    throw IllegalStateException("Нет доступа к публичным данным Bybit и Binance Futures. Bybit: ${prefs.getString("lastBybitMarketError","нет ответа")}; Binance: ${prefs.getString("lastBinanceMarketError","нет ответа")}")
+   }
+  }
+  prefs.edit().putString("marketDataSymbols",org.json.JSONArray(pairs.map{it.first}).toString()).apply()
+  val streamSymbols=pairs.map{it.first}
  prefs.edit().putString("streamUniverseSymbols",org.json.JSONArray(streamSymbols).toString())
   .putLong("streamUniverseUpdatedAt",System.currentTimeMillis()).apply()
- BybitPublicStream.updateSymbols(ctx,streamSymbols)
+ if(MarketDataRouter.currentExchange()=="BINANCE") BinancePublicStream.updateSymbols(ctx,streamSymbols) else BybitPublicStream.updateSymbols(ctx,streamSymbols)
  // Internal multi-timeframe impulse analysis feeds the unified Longs-at-Bottom engine.
  // There is no second paper executor: EarlyReversalEngine owns all entries and exits.
- val activeStreamSymbols=BybitPublicStream.activeSymbols()
+ val activeStreamSymbols=MarketDataRouter.activeSymbols()
  var candleReadyCount=0
  var bookReadyCount=0
  var flowReadyCount=0
  var flow30sReadyCount=0
  var completeInputCount=0
  val impulseRaw=activeStreamSymbols.mapNotNull{symbol->
-  val series=BybitPublicStream.liveCandleSeries(symbol,now)
-  val book=BybitPublicStream.liveOrderBookMetrics(symbol,now)
-  val flow=BybitPublicStream.liveMarketIntelligence(symbol,now)
+  val series=MarketDataRouter.liveCandleSeries(symbol,now)
+  val book=MarketDataRouter.liveOrderBookMetrics(symbol,now)
+  val flow=MarketDataRouter.liveMarketIntelligence(symbol,now)
   if(series!=null) candleReadyCount++
   if(book!=null) bookReadyCount++
   if(flow!=null && flow.isFresh && flow.ageMs!=null && flow.ageMs<=ActiveAltcoinUniverse.MAX_FLOW_AGE_MS) flowReadyCount++
@@ -160,7 +208,7 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
  val pipeline=JSONObject(prefs.getString("longsUdnoPipelineDiagnostics","{}") ?: "{}")
  val entryStatus="демо: ${entryDiagnostics.optInt("selectedEntries",0)} входов • ${entryDiagnostics.optString("reason","ожидание данных").take(60)}"
  val scanStatus="5m скан ${prefs.getInt("earlyReversalSymbolsScanned",0)} • ошибок API ${prefs.getInt("earlyReversalScanErrors",0)}"
- val dataStatus="LIVE свечи ${pipeline.optInt("candlesReady",0)}/${pipeline.optInt("subscribed",0)}, стакан ${pipeline.optInt("bookReady",0)}, поток ${pipeline.optInt("flowFresh",0)}, 30s ${pipeline.optInt("flow30sReady",0)} • $scanStatus"
+ val dataStatus="${prefs.getString("marketDataStatus","Рынок не выбран")} • LIVE свечи ${pipeline.optInt("candlesReady",0)}/${pipeline.optInt("subscribed",0)}, стакан ${pipeline.optInt("bookReady",0)}, поток ${pipeline.optInt("flowFresh",0)}, 30s ${pipeline.optInt("flow30sReady",0)} • $scanStatus"
  return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов • радар ${impulseCandidates.size} (${autoEntryImpulseCount} на вход) • $dataStatus • $entryStatus • новостей: $newsCount"
 }
 }
