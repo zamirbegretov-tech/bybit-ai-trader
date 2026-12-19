@@ -141,7 +141,28 @@ object MarketEngine {
   val streamSymbols=pairs.map{it.first}
  prefs.edit().putString("streamUniverseSymbols",org.json.JSONArray(streamSymbols).toString())
   .putLong("streamUniverseUpdatedAt",System.currentTimeMillis()).apply()
- if(MarketDataRouter.currentExchange()=="BINANCE") BinancePublicStream.updateSymbols(ctx,streamSymbols) else BybitPublicStream.updateSymbols(ctx,streamSymbols)
+ MarketDataRouter.updateArbitrageSymbols(ctx,streamSymbols)
+ // Cross-exchange radar compares executable best ask/bid on both venues; it does not place orders.
+ val arbitrageSignals = CrossExchangeArbitrage.rank(streamSymbols.mapNotNull { symbol ->
+  CrossExchangeArbitrage.evaluate(
+   symbol,
+   MarketDataRouter.liveOrderBookMetricsFor("BYBIT",symbol,now),
+   MarketDataRouter.liveOrderBookMetricsFor("BINANCE",symbol,now),
+   now
+  )
+ })
+ val arbitrageJson = org.json.JSONArray()
+ arbitrageSignals.take(20).forEach { signal -> arbitrageJson.put(JSONObject()
+  .put("symbol",signal.symbol).put("buyExchange",signal.buyExchange).put("sellExchange",signal.sellExchange)
+  .put("buyAsk",signal.buyAsk).put("sellBid",signal.sellBid).put("grossSpreadPct",signal.grossSpreadPct)
+  .put("estimatedCostsPct",signal.estimatedCostsPct).put("netEdgePct",signal.netEdgePct)
+  .put("buyBookAgeMs",signal.buyBookAgeMs).put("sellBookAgeMs",signal.sellBookAgeMs)
+  .put("detectedAtMs",signal.detectedAtMs)) }
+ prefs.edit().putString("crossExchangeArbitrageSignals",arbitrageJson.toString())
+  .putInt("crossExchangeArbitrageCount",arbitrageSignals.size)
+  .putLong("crossExchangeArbitrageUpdatedAt",now)
+  .putString("crossExchangeArbitrageStatus",if(arbitrageSignals.isEmpty()) "Нет подтверждённой чистой разницы после издержек" else "Найдено ${arbitrageSignals.size} кандидатов • только сигналы, без исполнения")
+  .apply()
  // Internal multi-timeframe impulse analysis feeds the unified Longs-at-Bottom engine.
  // There is no second paper executor: EarlyReversalEngine owns all entries and exits.
  val activeStreamSymbols=MarketDataRouter.activeSymbols()
