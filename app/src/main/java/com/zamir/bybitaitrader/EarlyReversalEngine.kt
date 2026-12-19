@@ -194,6 +194,13 @@ object EarlyReversalEngine {
         for (i in 0 until positions.length()) {
             val p = positions.optJSONObject(i) ?: continue
             val symbol = p.optString("sym")
+            val positionExchange = p.optString("entryExchange", "BYBIT")
+            // Never value an open paper position using the other exchange's candle price.
+            if (positionExchange != MarketDataRouter.currentExchange()) {
+                p.put("priceStatus", "Ожидаем котировку $positionExchange")
+                remaining.put(p)
+                continue
+            }
             // While a WebSocket mark is fresh, the slower candle scan must not
             // overwrite it or close the position using an older candle price.
             val liveMarkAt = p.optLong("markUpdatedAt", 0L)
