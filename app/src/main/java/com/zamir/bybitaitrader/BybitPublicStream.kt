@@ -20,6 +20,9 @@ import kotlin.random.Random
 /** Public-only Bybit V5 linear stream. No authentication or private topics. */
 object BybitPublicStream {
     private const val TAG = "BybitPublicStream"
+    // Bybit public connections limit the serialized args array to 21,000 characters.
+    // Keep headroom and split large 200-symbol subscriptions into safe requests.
+    private const val MAX_TOPIC_ARGS_CHARS = 18_000
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
@@ -84,16 +87,8 @@ object BybitPublicStream {
                     removedLiquidations.map { "allLiquidation.$it" }
                 val subscribeTopics = added.flatMap { BybitStreamConfig.topics(listOf(it)) } +
                     addedLiquidations.map { "allLiquidation.$it" }
-                val unsubscribeOk = unsubscribeTopics.isEmpty() || current.send(
-                    JSONObject().put("op", "unsubscribe")
-                        .put("args", JSONArray().also { args -> unsubscribeTopics.forEach { args.put(it) } })
-                        .toString()
-                )
-                val subscribeOk = subscribeTopics.isEmpty() || current.send(
-                    JSONObject().put("op", "subscribe")
-                        .put("args", JSONArray().also { args -> subscribeTopics.forEach { args.put(it) } })
-                        .toString()
-                )
+                val unsubscribeOk = sendTopicOperation(current, "unsubscribe", unsubscribeTopics)
+                val subscribeOk = sendTopicOperation(current, "subscribe", subscribeTopics)
                 if (!unsubscribeOk || !subscribeOk) {
                     connected = false
                     current.close(1011, "subscription update failed")
@@ -117,6 +112,28 @@ object BybitPublicStream {
     }
 
     fun activeSymbols(): List<String> = activeSymbols
+
+    private fun sendTopicOperation(webSocket: WebSocket, operation: String, topics: List<String>): Boolean {
+        var chunk = mutableListOf<String>()
+        fun flush(): Boolean {
+            if (chunk.isEmpty()) return true
+            val args = JSONArray().also { array -> chunk.forEach { array.put(it) } }
+            val sent = webSocket.send(JSONObject().put("op", operation).put("args", args).toString())
+            chunk = mutableListOf()
+            return sent
+        }
+        for (topic in topics) {
+            val candidate = JSONArray().also { array ->
+                chunk.forEach { array.put(it) }
+                array.put(topic)
+            }
+            if (candidate.toString().length > MAX_TOPIC_ARGS_CHARS && chunk.isNotEmpty()) {
+                if (!flush()) return false
+            }
+            chunk.add(topic)
+        }
+        return flush()
+    }
 
     /** Fresh in-memory WebSocket order book; returns null when the stream/book is stale. */
     fun liveOrderBookMetrics(symbol: String, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? {
@@ -223,9 +240,8 @@ object BybitPublicStream {
                 lastMessageAt.set(System.currentTimeMillis())
                 connected = true
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
-                val args = JSONArray()
-                BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList()).forEach { args.put(it) }
-                if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
+                val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
+                if (!sendTopicOperation(webSocket, "subscribe", initialTopics)) {
                     connected = false
                     webSocket.close(1011, "initial subscription send failed")
                     return
