@@ -28,7 +28,7 @@ object LongsAtBottomImpulseAnalysis {
 
     fun isAutoEntryEligible(candidate: LongsAtBottomImpulseEvidence): Boolean =
         candidate.stage >= 2 &&
-            candidate.score >= if (candidate.stage == 3) 65 else 55 &&
+            candidate.score >= (if (candidate.stage == 3) 65 else 55) &&
             candidate.move1mPct > 0.02 && candidate.move3mPct > 0.0 &&
             candidate.buyImbalance1m >= 0.10 && candidate.bookImbalance >= 0.08 &&
             candidate.executionReady && candidate.price.isFinite() && candidate.price > 0.0 &&
