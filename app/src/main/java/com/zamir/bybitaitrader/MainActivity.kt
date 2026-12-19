@@ -478,6 +478,7 @@ class MainActivity : Activity() {
             "AI Sentinel" -> showSentinel()
             "Микроструктура" -> showMarketStructure()
             "AI-трейдер" -> showAi()
+            "Позиции" -> showPositions()
             "Гибридный скальпинг" -> showHybrid()
             "Сканер" -> showScanner()
             "ЛонгиУДНО" -> showGudina()
@@ -498,11 +499,11 @@ class MainActivity : Activity() {
             Triple("⌂", "Главная", "Обзор"),
             Triple("⌕", "Сканер", "Сканер"),
             Triple("◉", "Лонги", "ЛонгиУДНО"),
-            Triple("▣", "Портфель", "AI-трейдер"),
+            Triple("▣", "Позиции", "Позиции"),
             Triple("⚙", "Настройки", "Настройки")
         )
         items.forEach { (glyph, title, target) ->
-            val selected = currentTab == target || (target == "AI-трейдер" && currentTab == "История")
+            val selected = currentTab == target || (target == "Позиции" && currentTab == "AI-трейдер") || (target == "AI-трейдер" && currentTab == "История")
             val tint = if (selected) cyan else muted
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -556,6 +557,8 @@ class MainActivity : Activity() {
         menuItem("▦", "Тепловая карта", "Сила и динамика ликвидных USDT-альткоинов", "Тепловая карта", green)
         menuItem("⇵", "Ликвидации", "Публичные потоки ликвидаций LONG и SHORT", "Ликвидации", red)
         menuItem("≋", "Order Flow", "Стакан, агрессивные сделки, CVD и дисбаланс в LIVE", "Ордер флоу", blue)
+        menuItem("▣", "Открытые позиции", "Карточки Bybit-стиля и подробная аналитика каждой демо-сделки", "Позиции", green)
+        menuItem("◈", "AI-трейдер", "Статус автоматической демо-торговли и стратегия", "AI-трейдер", cyan)
         menuItem("◈", "AI Trading Sentinel", "Онлайн-защита позиций, журнал и статистическое обучение", "AI Sentinel", green)
         menuItem("≋", "Микроструктура", "CVD, открытый интерес, funding и VWAP", "Микроструктура", blue)
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
@@ -983,6 +986,7 @@ class MainActivity : Activity() {
         content.addView(portfolioExposureCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         card("ДЕМО-СЧЁТ", account)
         card("ОТКРЫТЫЕ ПОЗИЦИИ (ДО 3)", position)
+        content.addView(action("ОТКРЫТЬ ВСЕ ПОЗИЦИИ  ›") { showTab("Позиции") })
         section("ИНСТРУМЕНТЫ РЫНКА")
         val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Рынок", "ЛонгиУДНО", "Сканер", "История").forEach { name ->
@@ -1022,6 +1026,177 @@ class MainActivity : Activity() {
         card("СТРАТЕГИИ И ТЕСТИРОВАНИЕ", tests)
         content.addView(action("⚡  Открыть гибридный скальпинг") { showTab("Гибридный скальпинг") })
         card("ПРАВИЛА РАБОТЫ", bodyText("AI-модуль использует индикаторные правила и адаптивное сравнение стратегий. Это пока не обученная нейросеть. Все входы и выходы виртуальные; реальные ордера отключены."))
+    }
+
+    /** Separate Bybit-inspired list and detail views for the shared virtual portfolio. */
+    private fun showPositions() {
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val positions = try { org.json.JSONArray(prefs.getString("positions", "[]") ?: "[]") }
+            catch (_: Exception) { org.json.JSONArray() }
+        val balance = prefs.getFloat("balance", 3000f).toDouble()
+        var totalPnl = 0.0
+        var exposure = 0.0
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val entry = p.optDouble("entry")
+            val mark = p.optDouble("markPrice", entry)
+            val nominal = p.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+            val sign = if (p.optString("side") == "SHORT") -1.0 else 1.0
+            if (entry > 0.0 && mark > 0.0) totalPnl += nominal * ((mark / entry - 1.0) * sign)
+            exposure += nominal
+        }
+        val tint = if (totalPnl >= 0.0) green else red
+        section("ПОЗИЦИИ", "Демо-портфель • Bybit-style • единые данные Paper Engine")
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = cardBg(panel2, 18f, tint)
+        }
+        summary.addView(label("ОТКРЫТЫЕ ПОЗИЦИИ  " + positions.length() + " / 3", 12f, muted, true))
+        summary.addView(label((if (totalPnl >= 0.0) "+" else "−") + "$" +
+            "%.2f".format(Locale.US, kotlin.math.abs(totalPnl)), 27f, tint, true))
+        summary.addView(label("Нереализованный P/L • " +
+            (if (exposure > 0.0) "%+.2f%%".format(Locale.US, totalPnl / exposure * 100.0) else "0.00%"), 12f, tint, true))
+        summary.addView(label("Демо-баланс: $%.2f".format(Locale.US, balance) +
+            "  •  Экспозиция: $%.2f".format(Locale.US, exposure), 11f, muted))
+        content.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        if (positions.length() == 0) card("ПОЗИЦИЙ ПОКА НЕТ", bodyText(
+            "Когда система откроет виртуальную сделку, она появится здесь отдельной карточкой. Нажми на карточку, чтобы посмотреть график, цену входа, текущий P/L, защитные уровни и причину входа."
+        ))
+        for (i in 0 until positions.length()) {
+            val p = positions.optJSONObject(i) ?: continue
+            val symbol = p.optString("sym", "—")
+            val side = p.optString("side", "LONG")
+            val entry = p.optDouble("entry")
+            val mark = p.optDouble("markPrice", entry)
+            val nominal = p.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+            val qty = p.optDouble("qty", if (entry > 0.0) nominal / entry else 0.0)
+            val sign = if (side == "SHORT") -1.0 else 1.0
+            val pct = if (entry > 0.0 && mark > 0.0) (mark / entry - 1.0) * 100.0 * sign else 0.0
+            val pnl = nominal * pct / 100.0
+            val color = if (pnl >= 0.0) green else red
+            val updated = p.optLong("markUpdatedAt", 0L)
+            val age = if (updated > 0L) System.currentTimeMillis() - updated else Long.MAX_VALUE
+            val freshness = if (age in 0..15_000L) "LIVE • " + age / 1000 + "с"
+                else if (age in 15_001L..60_000L) "ЗАДЕРЖКА • " + age / 1000 + "с" else "НЕТ СВЕЖЕЙ ЦЕНЫ"
+            val trail = if (p.optBoolean("trailingActive", false))
+                "АКТИВЕН • шаг " + p.optInt("trailingStep") else "ожидает активации"
+            val title = symbol + "  •  " + side + "  •  " + p.optString("status", "Открыта демо")
+            val detail = "Нереализ. P/L: " + (if (pnl >= 0.0) "+" else "−") +
+                "$" + "%.2f".format(Locale.US, kotlin.math.abs(pnl)) + " (" + "%+.2f%%".format(Locale.US, pct) + ")" +
+                "\nЦена входа: " + "%.8g".format(Locale.US, entry) + "  •  Маркировка: " + "%.8g".format(Locale.US, mark) +
+                "\nРазмер: $" + "%.2f".format(Locale.US, nominal) + "  •  Количество: " + "%.6f".format(Locale.US, qty) +
+                "\nTP: " + "%.8g".format(Locale.US, p.optDouble("tp")) + "  •  SL: " + "%.8g".format(Locale.US, p.optDouble("sl")) +
+                "\nЗащитник: " + trail + "  •  " + freshness + "\nНажми, чтобы открыть подробности  ›"
+            clickableCard(title, detail, color) { showPositionDetail(org.json.JSONObject(p.toString())) }
+        }
+        card("ОБЩИЙ ЗАЩИТНИК ПОЗИЦИЙ", bodyText(
+            "Все карточки читают один виртуальный портфель. Устаревшая котировка явно помечается и не выдаётся за LIVE."
+        ), blue)
+        content.addView(action("↻  ОБНОВИТЬ СПИСОК ПОЗИЦИЙ") { showTab("Позиции") })
+        content.addView(action("ЖУРНАЛ ЗАКРЫТЫХ СДЕЛОК  ›") { showTab("История") })
+    }
+
+    private fun showPositionDetail(p: org.json.JSONObject) {
+        content.removeAllViews()
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val symbol = p.optString("sym", "—")
+        val side = p.optString("side", "LONG")
+        val entry = p.optDouble("entry")
+        val mark = p.optDouble("markPrice", entry)
+        val nominal = p.optDouble("notional", 300.0).takeIf { it > 0.0 } ?: 300.0
+        val qty = p.optDouble("qty", if (entry > 0.0) nominal / entry else 0.0)
+        val sign = if (side == "SHORT") -1.0 else 1.0
+        val pct = if (entry > 0.0 && mark > 0.0) (mark / entry - 1.0) * 100.0 * sign else 0.0
+        val pnl = nominal * pct / 100.0
+        val tint = if (pnl >= 0.0) green else red
+        val updated = p.optLong("markUpdatedAt", 0L)
+        val age = if (updated > 0L) System.currentTimeMillis() - updated else Long.MAX_VALUE
+        val freshness = if (age in 0..15_000L) "LIVE • WebSocket • " + age / 1000 + " сек. назад"
+            else if (age in 15_001L..60_000L) "ЗАДЕРЖКА • " + age / 1000 + " сек. назад"
+            else "НЕТ СВЕЖЕЙ КОТИРОВКИ • последнее сохранённое значение"
+        val opened = p.optLong("openedAt", 0L)
+        val openedText = if (opened > 0L)
+            java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(java.util.Date(opened))
+            else "время открытия не сохранено"
+        section(symbol, "USDT Perpetual • " + side + " • " + p.optString("entryExchange", "BYBIT"))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = cardBg(panel2, 18f, tint)
+        }
+        hero.addView(label("НЕРЕАЛИЗОВАННЫЙ P/L", 11f, muted, true))
+        hero.addView(label((if (pnl >= 0.0) "+" else "−") + "$" +
+            "%.2f".format(Locale.US, kotlin.math.abs(pnl)), 30f, tint, true))
+        hero.addView(label("%+.2f%%".format(Locale.US, pct) + "  •  " + freshness, 12f, tint, true))
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        val snapshots = try { org.json.JSONArray(prefs.getString("marketSnapshots", "[]") ?: "[]") }
+            catch (_: Exception) { org.json.JSONArray() }
+        var latest: org.json.JSONObject? = null
+        for (i in snapshots.length() - 1 downTo 0) {
+            val item = snapshots.optJSONObject(i) ?: continue
+            if (item.optString("symbol") == symbol) { latest = item; break }
+        }
+        val chart = jsonValues(latest?.optJSONArray("closes"))
+        if (chart.size >= 2) card("ГРАФИК ЦЕНЫ • ВХОД / SL / TP",
+            priceChart(chart, entry, p.optDouble("sl"), p.optDouble("tp")))
+        else card("ГРАФИК ЦЕНЫ", bodyText("Для " + symbol +
+            " пока нет сохранённой серии свечей. Уровни входа, SL и TP показаны ниже."))
+        card("ПАРАМЕТРЫ ПОЗИЦИИ", bodyText(
+            "Статус: " + p.optString("status", "Открыта демо") +
+            "\nНаправление: " + side +
+            "\nБиржа-источник входа: " + p.optString("entryExchange", "BYBIT") +
+            "\nВремя открытия: " + openedText +
+            "\nКоличество: " + "%.8f".format(Locale.US, qty) +
+            "\nНоминал позиции: " + "$%.2f USDT".format(Locale.US, nominal) +
+            "\nЦена входа: " + "%.8g".format(Locale.US, entry) + " USDT" +
+            "\nТекущая цена: " + "%.8g".format(Locale.US, mark) + " USDT" +
+            "\nПоследнее обновление цены: " + freshness
+        ))
+        card("ЗАЩИТА TP / SL", bodyText(
+            "Take Profit / ориентир: " + "%.8g".format(Locale.US, p.optDouble("tp")) + " USDT" +
+            "\nЗащитный Stop Loss: " + "%.8g".format(Locale.US, p.optDouble("sl")) + " USDT" +
+            "\nПиковая прибыль: " + "%+.2f".format(Locale.US, p.optDouble("peakGainPct")) + "%" +
+            "\nЗащита прибыли: " + (if (p.optBoolean("trailingActive", false))
+                "АКТИВНА • шаг " + p.optInt("trailingStep") else "ожидает активации") +
+            "\nЗафиксированная прибыль на стопе: " + "%+.2f".format(Locale.US, p.optDouble("protectedProfitPct")) + "%" +
+            "\nЛогика защитника: " + p.optString("adaptiveReason", "Пока нет сохранённого объяснения")
+        ), green)
+        val intelligence = try { org.json.JSONObject(prefs.getString("liveMarketIntelligence", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val flow = intelligence.optJSONObject(symbol)
+        val flowText = if (flow == null) "LIVE Order Flow пока не собран для этой монеты." else
+            "Состояние: " + (if (flow.optBoolean("fresh", false)) "СВЕЖИЕ ДАННЫЕ" else "УСТАРЕЛО") +
+            " • возраст " + flow.optLong("ageMs", -1L) + " мс" +
+            "\nCVD 1m / 5m / 15m: " +
+            "%.4f".format(Locale.US, flow.optDouble("cvd1m")) + " / " +
+            "%.4f".format(Locale.US, flow.optDouble("cvd5m")) + " / " +
+            "%.4f".format(Locale.US, flow.optDouble("cvd15m")) +
+            "\nVWAP 1m / 5m / 15m: " +
+            "%.8g".format(Locale.US, flow.optDouble("vwap1m")) + " / " +
+            "%.8g".format(Locale.US, flow.optDouble("vwap5m")) + " / " +
+            "%.8g".format(Locale.US, flow.optDouble("vwap15m"))
+        card("LIVE ORDER FLOW", bodyText(flowText), blue)
+        card("ПОЧЕМУ СИСТЕМА ОТКРЫЛА ПОЗИЦИЮ", bodyText(
+            p.optString("reason", "Для этой позиции причина входа не была сохранена.") +
+            "\n\nЭтап входа: " + p.optInt("entryPhase") +
+            " • оценка: " + p.optInt("entryScore") + "/100" +
+            "\nОбъём к среднему: x" + "%.2f".format(Locale.US, p.optDouble("entryVolumeRatio")) +
+            "\nИзменение 5m / 15m: " +
+            "%+.2f".format(Locale.US, p.optDouble("entryMove5m")) + "% / " +
+            "%+.2f".format(Locale.US, p.optDouble("entryMove15m")) + "%" +
+            "\nLIVE flow при входе: " + p.optInt("entryFlowEvidenceScore") + "/25 • " +
+            (if (p.optBoolean("entryFlowEvidenceComplete")) "полные данные" else "неполные данные")
+        ), blue)
+        card("СОСТОЯНИЕ GUARDIAN", bodyText(
+            "Источник последнего события: " + p.optString("guardianSource", "не сохранён") +
+            "\nОбновление цены: " + p.optString("priceStatus", "статус не сохранён") +
+            "\nПиковая цена: " + "%.8g".format(Locale.US, p.optDouble("peakPrice", entry)) + " USDT" +
+            "\nATR трейлинга: " + (if (p.isNull("adaptiveAtrPct")) "нет данных"
+                else "%.3f%%".format(Locale.US, p.optDouble("adaptiveAtrPct"))) +
+            "\nМножитель ATR: " + "%.2f".format(Locale.US, p.optDouble("adaptiveAtrMultiplier", 0.0))
+        ))
+        content.addView(action("‹  НАЗАД К ПОЗИЦИЯМ") { showTab("Позиции") })
     }
 
     private fun scoreMeter(title: String, value: Int, maxValue: Int, tint: Int): View {
