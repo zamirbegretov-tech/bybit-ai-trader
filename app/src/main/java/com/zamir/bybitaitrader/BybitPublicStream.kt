@@ -114,6 +114,8 @@ object BybitPublicStream {
 
     fun activeSymbols(): List<String> = activeSymbols
 
+    fun isConnected(): Boolean = running.get() && connected
+
     private fun sendTopicOperation(webSocket: WebSocket, operation: String, topics: List<String>): Boolean {
         var chunk = mutableListOf<String>()
         fun flush(): Boolean {
@@ -420,7 +422,7 @@ object BybitPublicStream {
             val tradeId = trade.optString("i").ifBlank { "$symbol-$matchedAt-$i" }
             engine.add(MarketTrade(tradeId, matchedAt, tradePrice, volume, side == "Buy"), timestamp)
             // Direct tick-to-position path: profit protection does not wait for the next scan.
-            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, timestamp, "publicTrade")
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, tradePrice, timestamp, "BYBIT:publicTrade")
         }
         cvd[symbol] = net
         if (price > 0.0) lastPrice[symbol] = price
@@ -466,7 +468,7 @@ object BybitPublicStream {
         lastTicker[symbol] = previous
         previous.optString("lastPrice").toDoubleOrNull()?.takeIf { it > 0.0 }?.let {
             lastPrice[symbol] = it
-            PaperPositionGuardian.onMarketPrice(appContext, symbol, it, timestamp, "ticker")
+            PaperPositionGuardian.onMarketPrice(appContext, symbol, it, timestamp, "BYBIT:ticker")
         }
         lastTradeAt.putIfAbsent(symbol, timestamp)
     }
