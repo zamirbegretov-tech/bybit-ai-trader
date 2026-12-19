@@ -8,11 +8,12 @@ internal object MarketEventOrderGuard {
     private val lastTimestampBySymbol = HashMap<String, Long>()
 
     @Synchronized
-    fun accept(symbol: String, eventTimestampMs: Long): Boolean {
+    fun accept(symbol: String, eventTimestampMs: Long, exchange: String = "BYBIT"): Boolean {
         if (!symbol.matches(Regex("[A-Z0-9]{2,20}USDT")) || eventTimestampMs <= 0L) return false
-        val previous = lastTimestampBySymbol[symbol]
+        val key = "$exchange:$symbol"
+        val previous = lastTimestampBySymbol[key]
         if (previous != null && eventTimestampMs < previous) return false
-        lastTimestampBySymbol[symbol] = eventTimestampMs
+        lastTimestampBySymbol[key] = eventTimestampMs
         return true
     }
 
