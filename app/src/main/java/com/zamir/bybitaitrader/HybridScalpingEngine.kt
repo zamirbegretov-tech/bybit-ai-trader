@@ -44,14 +44,16 @@ object HybridScalpingEngine {
             "/v5/market/kline?category=linear&symbol=$symbol&interval=5&limit=80"
         ), "list")
         if (kl.length() < 35) return null
-        val latestOpen = kl.optJSONArray(0)?.optString(0)?.toLongOrNull() ?: return null
-        if (!MarketDataFreshness.isFresh(latestOpen, System.currentTimeMillis(), 5L * 60L * 1000L)) return null
+        // Use the last CLOSED 5m candle for breakout confirmation; never score a forming candle.
+        val latestClosedOpen = kl.optJSONArray(1)?.optString(0)?.toLongOrNull() ?: return null
+        if (!MarketDataFreshness.isFresh(latestClosedOpen, System.currentTimeMillis(), 5L * 60L * 1000L)) return null
         val closes = mutableListOf<Double>()
         val highs = mutableListOf<Double>()
         val lows = mutableListOf<Double>()
-        for (i in kl.length() - 1 downTo 0) {
+        val volumes = mutableListOf<Double>()
+        for (i in kl.length() - 1 downTo 1) {
             val row = kl.optJSONArray(i) ?: continue
-            closes.add(n(row, 4)); highs.add(n(row, 2)); lows.add(n(row, 3))
+            closes.add(n(row, 4)); highs.add(n(row, 2)); lows.add(n(row, 3)); volumes.add(n(row, 5))
         }
         if (closes.size < 35 || closes.any { it <= 0.0 }) return null
         val price = closes.last()
@@ -115,12 +117,22 @@ object HybridScalpingEngine {
 
         val bull = fast > slow && price >= slow
         val bear = fast < slow && price <= slow
+        val priorHigh = highs.dropLast(1).takeLast(12).maxOrNull() ?: price
+        val priorLow = lows.dropLast(1).takeLast(12).minOrNull() ?: price
         val localHigh = highs.takeLast(12).maxOrNull() ?: price
         val localLow = lows.takeLast(12).minOrNull() ?: price
         val fromHighAtr = (localHigh - price) / atr
         val fromLowAtr = (price - localLow) / atr
+        val volumeBase = volumes.dropLast(1).takeLast(20).average().coerceAtLeast(1e-12)
+        val volumeRatio = (volumes.lastOrNull() ?: 0.0) / volumeBase
         val impulseLong = momentumPct >= 0.30 && tradeImbalance >= 0.08
         val impulseShort = momentumPct <= -0.30 && tradeImbalance <= -0.08
+        // Breakout path catches continuation before a deep pullback, but only on a closed candle,
+        // meaningful volume expansion, aligned higher timeframe and live buyer/seller flow.
+        val breakoutLong = price > priorHigh * 1.001 && volumeRatio >= 1.35 &&
+            momentumPct >= 0.35 && tradeImbalance >= 0.10 && bookImbalance >= 0.10
+        val breakoutShort = price < priorLow * 0.999 && volumeRatio >= 1.35 &&
+            momentumPct <= -0.35 && tradeImbalance <= -0.10 && bookImbalance <= -0.10
         val pullbackLong = bull && fromHighAtr in 0.15..1.10 &&
             currentRsi in 42.0..66.0 && closes.last() >= closes[closes.size - 2]
         val pullbackShort = bear && fromLowAtr in 0.15..1.10 &&
@@ -141,8 +153,10 @@ object HybridScalpingEngine {
         if (funding < -0.0010 && (impulseShort || pullbackShort)) trapPenalty += 8
 
         // Independent directional scores: no synthetic +20 baseline.
-        val longScore = HybridScore.calculate(bull, impulseLong, pullbackLong, longFlow, trapPenalty)
-        val shortScore = HybridScore.calculate(bear, impulseShort, pullbackShort, shortFlow, trapPenalty)
+        val longSetup = pullbackLong || breakoutLong
+        val shortSetup = pullbackShort || breakoutShort
+        val longScore = HybridScore.calculate(bull, impulseLong, longSetup, longFlow, trapPenalty)
+        val shortScore = HybridScore.calculate(bear, impulseShort, shortSetup, shortFlow, trapPenalty)
         val proposedSide = when {
             longScore >= 65 && longScore >= shortScore + 5 -> "LONG"
             shortScore >= 65 && shortScore >= longScore + 5 -> "SHORT"
@@ -155,6 +169,7 @@ object HybridScalpingEngine {
                 trend5mAligned = if (proposedSide == "LONG") bull else if (proposedSide == "SHORT") bear else false,
                 trend15mAligned = if (proposedSide == "LONG") htfBull else if (proposedSide == "SHORT") htfBear else false,
                 pullbackConfirmed = if (proposedSide == "LONG") pullbackLong else if (proposedSide == "SHORT") pullbackShort else false,
+                breakoutConfirmed = if (proposedSide == "LONG") breakoutLong else if (proposedSide == "SHORT") breakoutShort else false,
                 bookImbalance = bookImbalance,
                 tradeImbalance = tradeImbalance,
                 spreadPct = spreadPct,
@@ -165,8 +180,13 @@ object HybridScalpingEngine {
         )
         val side = if (gate.approved) proposedSide else "WAIT"
         val score = max(longScore, shortScore)
+        val setupLabel = when {
+            breakoutLong || breakoutShort -> "подтверждённый пробой"
+            pullbackLong || pullbackShort -> "подтверждённый откат"
+            else -> "сетап не подтверждён"
+        }
         val reason = "5m гибрид • LIVE WebSocket • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
-            "откат $pullbackScore/20 • стакан/сделки $flowScore/25 (дисбаланс ${"%.2f".format(Locale.US, bookImbalance)}/${"%.2f".format(Locale.US, tradeImbalance)}) • " +
+            "$setupLabel • объём ${"%.2f".format(Locale.US, volumeRatio)}× • стакан/сделки $flowScore/25 (дисбаланс ${"%.2f".format(Locale.US, bookImbalance)}/${"%.2f".format(Locale.US, tradeImbalance)}) • " +
             "фильтр ловушек −$trapPenalty • спред ${"%.3f".format(Locale.US, spreadPct)}% • OI ${"%.2f".format(Locale.US, oiChangePct)}% • funding ${"%.5f".format(Locale.US, funding)} • ${gate.reason}"
         HybridDecision(symbol, price, side, score, currentRsi, atr, closes,
             impulseScore, pullbackScore, flowScore, trapPenalty, spreadPct, reason)
