@@ -273,6 +273,17 @@ object EarlyReversalEngine {
             .mapNotNull { remaining.optJSONObject(it)?.optString("sym")?.takeIf(String::isNotBlank) }
             .toMutableSet()
         val availableSlots = (MAX_OPEN_POSITIONS - remaining.length()).coerceAtLeast(0)
+        val phaseReadyCount = candidates.count { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 }
+        val executionReadyCount = candidates.count {
+            it.phase >= 2 && it.price.isFinite() && it.price > 0.0 && it.executionCostReady
+        }
+        val cooldownReadyCount = candidates.count { candidate ->
+            candidate.phase >= 2 && candidate.price.isFinite() && candidate.price > 0.0 &&
+                candidate.executionCostReady && run {
+                    val lastEntryAt = prefs.getLong("longsUdnoLastEntry_${candidate.symbol}", 0L)
+                    lastEntryAt <= 0L || now < lastEntryAt || now - lastEntryAt >= 15 * 60_000L
+                }
+        }
         // Phase 1 is observation only. New entries require a confirmed reversal (phase 2/3).
         // Rank stronger phase first, then score and independent LIVE flow evidence.
         val selectedEntries = candidates.asSequence()
@@ -289,6 +300,24 @@ object EarlyReversalEngine {
             )
             .take(availableSlots)
             .toList()
+        val entryBlockReason = when {
+            availableSlots == 0 -> "Все пять демо-слотов заняты открытыми позициями."
+            phaseReadyCount == 0 -> "Нет подтверждённого разворота фазы 2/3 среди кандидатов."
+            executionReadyCount == 0 -> "Сигналы есть, но ждём свежий стакан/поток и допустимый спред."
+            cooldownReadyCount == 0 -> "Кандидаты на повторном 15-минутном cooldown."
+            selectedEntries.isEmpty() -> "Подтверждённые кандидаты уже находятся в открытых позициях."
+            else -> "Есть подтверждённые кандидаты, демо-вход разрешён."
+        }
+        editor.putString("paperAutoEntryDiagnostics", JSONObject()
+            .put("candidateCount", candidates.size)
+            .put("phaseReadyCount", phaseReadyCount)
+            .put("executionReadyCount", executionReadyCount)
+            .put("cooldownReadyCount", cooldownReadyCount)
+            .put("selectedEntries", selectedEntries.size)
+            .put("openPositions", remaining.length())
+            .put("availableSlots", availableSlots)
+            .put("reason", entryBlockReason)
+            .put("updatedAt", now).toString())
 
         selectedEntries.forEach { entry ->
             remaining.put(JSONObject().put("sym", entry.symbol).put("side", "LONG")
