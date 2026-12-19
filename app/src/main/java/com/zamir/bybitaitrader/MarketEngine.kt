@@ -102,7 +102,7 @@ object MarketEngine {
     now
    )
   }
- ).take(15)
+ )
  val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols,impulseCandidates)
  prefs.edit().putInt("longsUdnoImpulseSignalsLastScan",impulseCandidates.size)
   .putLong("longsUdnoImpulseScanAt",now).apply()
