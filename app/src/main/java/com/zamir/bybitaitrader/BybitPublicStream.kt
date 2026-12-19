@@ -43,6 +43,7 @@ object BybitPublicStream {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var connected = false
     @Volatile private var activeSymbols: List<String> = BybitStreamConfig.DEFAULT_SYMBOLS
+    @Volatile private var liquidationSymbols: Set<String> = emptySet()
     @Volatile private var heartbeat: ScheduledFuture<*>? = null
     @Volatile private var reconnect: ScheduledFuture<*>? = null
     @Volatile private var reconnectAttempt = 0
@@ -50,7 +51,9 @@ object BybitPublicStream {
 
     fun start(context: Context) {
         appContext = context.applicationContext
-        activeSymbols = BybitStreamConfig.normalizeSymbols(openPositionSymbols(context) + activeSymbols)
+        val openSymbols = openPositionSymbols(context)
+        activeSymbols = BybitStreamConfig.normalizeSymbols(openSymbols + activeSymbols)
+        liquidationSymbols = openSymbols.toSet()
         if (running.compareAndSet(false, true)) {
             setStatus("Подключение к публичному потоку Bybit…")
             connect()
@@ -62,30 +65,40 @@ object BybitPublicStream {
         appContext = context.applicationContext
         // Keep every open paper position subscribed even if it falls outside the current
         // top-200 ranked stream selection. Five additional slots are reserved for open positions.
-        val next = BybitStreamConfig.normalizeSymbols(openPositionSymbols(context) + symbols)
+        val openSymbols = openPositionSymbols(context).toSet()
+        val next = BybitStreamConfig.normalizeSymbols(openSymbols.toList() + symbols)
+        val nextLiquidationSymbols = openSymbols.filter { it in next }.toSet()
         val previous = activeSymbols
-        if (next == previous) return
+        val previousLiquidationSymbols = liquidationSymbols
+        if (next == previous && nextLiquidationSymbols == previousLiquidationSymbols) return
         activeSymbols = next
+        liquidationSymbols = nextLiquidationSymbols
         val removed = previous.filterNot { next.contains(it) }
         val added = next.filterNot { previous.contains(it) }
+        val removedLiquidations = previousLiquidationSymbols - nextLiquidationSymbols
+        val addedLiquidations = nextLiquidationSymbols - previousLiquidationSymbols
         if (running.get() && connected) {
             val current = socket
             if (current != null) {
-                val unsubscribeOk = removed.isEmpty() || current.send(
+                val unsubscribeTopics = removed.flatMap { BybitStreamConfig.topics(listOf(it)) } +
+                    removedLiquidations.map { "allLiquidation.$it" }
+                val subscribeTopics = added.flatMap { BybitStreamConfig.topics(listOf(it)) } +
+                    addedLiquidations.map { "allLiquidation.$it" }
+                val unsubscribeOk = unsubscribeTopics.isEmpty() || current.send(
                     JSONObject().put("op", "unsubscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed, removed).forEach { args.put(it) } })
+                        .put("args", JSONArray().also { args -> unsubscribeTopics.forEach { args.put(it) } })
                         .toString()
                 )
-                val subscribeOk = added.isEmpty() || current.send(
+                val subscribeOk = subscribeTopics.isEmpty() || current.send(
                     JSONObject().put("op", "subscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added, openPositionSymbols(context).filter { it in added }).forEach { args.put(it) } })
+                        .put("args", JSONArray().also { args -> subscribeTopics.forEach { args.put(it) } })
                         .toString()
                 )
                 if (!unsubscribeOk || !subscribeOk) {
                     connected = false
                     current.close(1011, "subscription update failed")
                 } else {
-                    setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
+                    setStatus("Поток обновлён • ${next.size} USDT-фьючерсов • ${nextLiquidationSymbols.size} позиций с ликвидациями")
                     added.forEach { requestBookRecovery(it); seedOneMinuteHistory(it) }
                 }
             }
@@ -211,7 +224,7 @@ object BybitPublicStream {
                 connected = true
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
                 val args = JSONArray()
-                BybitStreamConfig.topics(activeSymbols, appContext?.let { openPositionSymbols(it) } ?: emptyList()).forEach { args.put(it) }
+                BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList()).forEach { args.put(it) }
                 if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
                     connected = false
                     webSocket.close(1011, "initial subscription send failed")
@@ -272,7 +285,7 @@ object BybitPublicStream {
 
     private fun handleMessage(root: JSONObject) {
         if (root.optString("op") == "subscribe") {
-            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} контрактов")
+            if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} USDT-фьючерсов")
             else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
             return
         }
