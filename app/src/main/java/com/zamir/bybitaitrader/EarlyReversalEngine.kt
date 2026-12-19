@@ -35,7 +35,8 @@ object EarlyReversalEngine {
         val reason: String,
         val flowEvidenceScore: Int = 0,
         val flowEvidenceComplete: Boolean = false,
-        val flowEvidenceReason: String = "LIVE Order Flow ожидается"
+        val flowEvidenceReason: String = "LIVE Order Flow ожидается",
+        val executionCostReady: Boolean = false
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -68,7 +69,7 @@ object EarlyReversalEngine {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
-        val found = symbols.distinct().parallelStream().map { symbol ->
+        val found = symbols.distinct().filterNot { ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(it) }.parallelStream().map { symbol ->
             try {
                 val c = candles(symbol)
                 if (c.size < 22) return@map null
@@ -109,9 +110,10 @@ object EarlyReversalEngine {
                 val liveBook = BybitPublicStream.liveOrderBookMetrics(symbol, now)
                 val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol, now)
                 val flowEvidence = ReversalFlowEvidenceScorer.evaluate(liveBook, liveFlow, last.close, now)
+                val executionReady = ActiveAltcoinUniverse.executionReady(liveBook, liveFlow, now)
                 Candidate(
                     symbol, last.close, phase, score, move5, move15, volumeRatio, fromLow, reason,
-                    flowEvidence.score, flowEvidence.isComplete, flowEvidence.reason
+                    flowEvidence.score, flowEvidence.isComplete, flowEvidence.reason, executionReady
                 )
             } catch (_: Exception) { null }
         }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
@@ -126,7 +128,8 @@ object EarlyReversalEngine {
                     .put("reason", x.reason)
                     .put("flowEvidenceScore", x.flowEvidenceScore)
                     .put("flowEvidenceComplete", x.flowEvidenceComplete)
-                    .put("flowEvidenceReason", x.flowEvidenceReason)) }
+                    .put("flowEvidenceReason", x.flowEvidenceReason)
+                    .put("executionCostReady", x.executionCostReady)) }
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()
@@ -238,7 +241,7 @@ object EarlyReversalEngine {
         // Phase 1 is observation only. New entries require a confirmed reversal (phase 2/3).
         // Rank stronger phase first, then score and independent LIVE flow evidence.
         val selectedEntries = candidates.asSequence()
-            .filter { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 }
+            .filter { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 && it.executionCostReady }
             .filter { openSymbols.add(it.symbol) }
             .sortedWith(
                 compareByDescending<Candidate> { it.phase }
@@ -265,14 +268,14 @@ object EarlyReversalEngine {
             val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
                 JSONObject().put("approved", true)
-                    .put("reason", "Подтверждённый разворот • лимит одновременно открытых позиций: $MAX_OPEN_POSITIONS")
+                    .put("reason", "Подтверждённый разворот + свежий стакан/поток и спред не выше ${ActiveAltcoinUniverse.MAX_ENTRY_SPREAD_PCT}% • лимит одновременно открытых позиций: $MAX_OPEN_POSITIONS")
                     .put("currentExposureUsd", currentExposure)
                     .put("projectedExposureUsd", currentExposure + POSITION_USD)
                     .put("projectedExposurePct", if (balance > 0.0) (currentExposure + POSITION_USD) / balance * 100.0 else 0.0)
                     .put("time", now).toString())
             history.put(JSONObject().put("event", "ДЕМО ВХОД").put("symbol", entry.symbol)
                 .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                .put("reason", "Подтверждённый разворот, отбор лучших сигналов. ${entry.reason}")
+                .put("reason", "Подтверждённый разворот, узкий спред и свежие LIVE-данные. ${entry.reason}")
                 .put("entryPhase", entry.phase).put("entryScore", entry.score).put("time", now))
         }
         if (availableSlots == 0) {
