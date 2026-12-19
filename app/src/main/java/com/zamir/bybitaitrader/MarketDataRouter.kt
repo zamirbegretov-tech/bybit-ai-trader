@@ -12,6 +12,15 @@ object MarketDataRouter {
 
     fun start(context: Context) {
         BybitPublicStream.start(context)
+        BinancePublicStream.start(context)
+    }
+
+    /** Keep both public feeds subscribed for cross-exchange spread discovery. */
+    fun updateArbitrageSymbols(context: Context, symbols: List<String>) {
+        BybitPublicStream.start(context)
+        BinancePublicStream.start(context)
+        BybitPublicStream.updateSymbols(context, symbols)
+        BinancePublicStream.updateSymbols(context, symbols)
     }
 
     fun selectBybit(context: Context, symbols: List<String>) {
