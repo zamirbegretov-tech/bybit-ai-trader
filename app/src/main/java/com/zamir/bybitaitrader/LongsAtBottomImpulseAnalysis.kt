@@ -1,10 +1,6 @@
 package com.zamir.bybitaitrader
 
-import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
-
-/** Multi-window impulse detector with paper-only execution. Never sends exchange orders. */
+/** Internal multi-timeframe evidence analyzer used by the unified Longs-at-Bottom engine. */
 data class LongsAtBottomImpulseEvidence(
     val symbol: String, val price: Double, val stage: Int, val score: Int,
     val move1mPct: Double, val move3mPct: Double, val move5mPct: Double, val move30mPct: Double, val volumeRatio: Double,
@@ -13,11 +9,6 @@ data class LongsAtBottomImpulseEvidence(
 )
 
 object LongsAtBottomImpulseAnalysis {
-    private const val PAPER_POSITION_USD = 300.0
-    private const val MAX_OPEN_POSITIONS = 5
-    private const val MAX_EXPOSURE_PCT = 50.0
-    private const val ENTRY_COOLDOWN_MS = 15 * 60_000L
-
     internal data class AggregatedCandle(val open: Double, val high: Double, val low: Double,
         val close: Double, val volume: Double, val startTimeMs: Long)
 
