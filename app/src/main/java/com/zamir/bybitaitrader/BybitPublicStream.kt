@@ -61,7 +61,7 @@ object BybitPublicStream {
     fun updateSymbols(context: Context, symbols: List<String>) {
         appContext = context.applicationContext
         // Keep every open paper position subscribed even if it falls outside the current
-        // top-ranked stream selection. Open positions take priority within the 25-topic cap.
+        // top-200 ranked stream selection. Five additional slots are reserved for open positions.
         val next = BybitStreamConfig.normalizeSymbols(openPositionSymbols(context) + symbols)
         val previous = activeSymbols
         if (next == previous) return
@@ -73,12 +73,12 @@ object BybitPublicStream {
             if (current != null) {
                 val unsubscribeOk = removed.isEmpty() || current.send(
                     JSONObject().put("op", "unsubscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed).forEach { args.put(it) } })
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(removed, removed).forEach { args.put(it) } })
                         .toString()
                 )
                 val subscribeOk = added.isEmpty() || current.send(
                     JSONObject().put("op", "subscribe")
-                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added).forEach { args.put(it) } })
+                        .put("args", JSONArray().also { args -> BybitStreamConfig.topics(added, openPositionSymbols(context).filter { it in added }).forEach { args.put(it) } })
                         .toString()
                 )
                 if (!unsubscribeOk || !subscribeOk) {
@@ -211,7 +211,7 @@ object BybitPublicStream {
                 connected = true
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} контрактов")
                 val args = JSONArray()
-                BybitStreamConfig.topics(activeSymbols).forEach { args.put(it) }
+                BybitStreamConfig.topics(activeSymbols, appContext?.let { openPositionSymbols(it) } ?: emptyList()).forEach { args.put(it) }
                 if (!webSocket.send(JSONObject().put("op", "subscribe").put("args", args).toString())) {
                     connected = false
                     webSocket.close(1011, "initial subscription send failed")
