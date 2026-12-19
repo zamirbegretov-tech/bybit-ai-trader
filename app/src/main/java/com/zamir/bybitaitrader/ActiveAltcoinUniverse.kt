@@ -17,6 +17,15 @@ object ActiveAltcoinUniverse {
     const val MAX_BOOK_AGE_MS = 5_000L
     const val MAX_FLOW_AGE_MS = 5_000L
 
+    /** Accept only active USDT-settled linear perpetual contracts; spot and dated futures are rejected. */
+    fun isUsdtLinearPerpetual(
+        contractType: String,
+        status: String,
+        quoteCoin: String,
+        settleCoin: String
+    ): Boolean = contractType == "LinearPerpetual" &&
+        status == "Trading" && quoteCoin == "USDT" && settleCoin == "USDT"
+
     fun isEligible(
         symbol: String,
         turnover24h: Double,
