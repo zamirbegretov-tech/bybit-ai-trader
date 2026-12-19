@@ -15,7 +15,7 @@ object ActiveAltcoinUniverse {
     const val MAX_UNIVERSE_SPREAD_PCT = 0.10
     const val MAX_ENTRY_SPREAD_PCT = 0.08
     const val MAX_BOOK_AGE_MS = 5_000L
-    const val MAX_FLOW_AGE_MS = 5_000L
+    const val MAX_FLOW_AGE_MS = 15_000L
 
     /** Accept only active USDT-settled linear perpetual contracts; spot and dated futures are rejected. */
     fun isUsdtLinearPerpetual(
@@ -54,7 +54,7 @@ object ActiveAltcoinUniverse {
             book.bidDepth.isFinite() && book.askDepth.isFinite() &&
             book.bidDepth > 0.0 && book.askDepth > 0.0
         val freshFlow = flow != null && flow.isFresh && flow.ageMs != null &&
-            flow.ageMs in 0L..MAX_FLOW_AGE_MS && flow.oneMinute.tradeCount >= 5 &&
+            flow.ageMs in 0L..MAX_FLOW_AGE_MS && flow.oneMinute.tradeCount >= 3 && flow.thirtySeconds.tradeCount >= 2 &&
             flow.oneMinute.buyVolume + flow.oneMinute.sellVolume > 0.0
         return freshBook && freshFlow
     }
