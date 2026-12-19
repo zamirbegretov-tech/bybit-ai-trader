@@ -94,7 +94,7 @@ object BybitPublicStream {
                     current.close(1011, "subscription update failed")
                 } else {
                     setStatus("Поток обновлён • ${next.size} USDT-фьючерсов • ${nextLiquidationSymbols.size} позиций с ликвидациями")
-                    added.forEach { requestBookRecovery(it); seedOneMinuteHistory(it) }
+                    added.forEach { seedOneMinuteHistory(it) }
                 }
             }
         }
@@ -246,7 +246,7 @@ object BybitPublicStream {
                     webSocket.close(1011, "initial subscription send failed")
                     return
                 }
-                activeSymbols.forEach { requestBookRecovery(it); seedOneMinuteHistory(it) }
+                activeSymbols.forEach { seedOneMinuteHistory(it) }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
                     if (!running.get() || !connected) return@scheduleAtFixedRate
