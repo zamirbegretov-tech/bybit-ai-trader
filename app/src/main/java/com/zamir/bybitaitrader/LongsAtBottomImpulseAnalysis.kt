@@ -27,8 +27,11 @@ object LongsAtBottomImpulseAnalysis {
     }
 
     fun isAutoEntryEligible(candidate: LongsAtBottomImpulseEvidence): Boolean =
-        candidate.stage == 3 && candidate.score >= 65 && candidate.executionReady &&
-            candidate.price.isFinite() && candidate.price > 0.0 &&
+        candidate.stage >= 2 &&
+            candidate.score >= if (candidate.stage == 3) 65 else 55 &&
+            candidate.move1mPct > 0.02 && candidate.move3mPct > 0.0 &&
+            candidate.buyImbalance1m >= 0.10 && candidate.bookImbalance >= 0.08 &&
+            candidate.executionReady && candidate.price.isFinite() && candidate.price > 0.0 &&
             candidate.spreadPct.isFinite() && candidate.spreadPct in 0.0..ActiveAltcoinUniverse.MAX_ENTRY_SPREAD_PCT
 
     fun evaluate(symbol: String, series: CandleSeriesSnapshot?, book: OrderBookMetrics?,
@@ -36,7 +39,7 @@ object LongsAtBottomImpulseAnalysis {
         if (ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(symbol)) return null
         if (series == null || !series.isFresh || series.hasGap || series.candles.size < 35) return null
         if (book == null || nowMs < book.updatedAtMs || nowMs - book.updatedAtMs > 5_000L) return null
-        if (flow == null || !flow.isFresh || flow.ageMs == null || flow.ageMs !in 0L..5_000L) return null
+        if (flow == null || !flow.isFresh || flow.ageMs == null || flow.ageMs !in 0L..ActiveAltcoinUniverse.MAX_FLOW_AGE_MS) return null
         val candles = series.candles.takeLast(120)
         val oneMinuteBars = candles.filter { it.confirmed }
         if (oneMinuteBars.size < 30) return null
@@ -66,7 +69,7 @@ object LongsAtBottomImpulseAnalysis {
 
         val oneTotal = flow.oneMinute.buyVolume + flow.oneMinute.sellVolume
         val fiveTotal = flow.fiveMinutes.buyVolume + flow.fiveMinutes.sellVolume
-        if (flow.thirtySeconds.tradeCount < 3 || flow.oneMinute.tradeCount < 5 || oneTotal <= 0.0 || fiveTotal <= 0.0) return null
+        if (flow.thirtySeconds.tradeCount < 2 || flow.oneMinute.tradeCount < 3 || oneTotal <= 0.0 || fiveTotal <= 0.0) return null
         val microImbalance = flow.thirtySeconds.buyImbalance
         val buyImbalance = (flow.oneMinute.buyVolume - flow.oneMinute.sellVolume) / oneTotal
         val fiveImbalance = (flow.fiveMinutes.buyVolume - flow.fiveMinutes.sellVolume) / fiveTotal
@@ -96,10 +99,16 @@ object LongsAtBottomImpulseAnalysis {
 
         val prelaunch = compression && microImbalance >= 0.18 && buyImbalance >= 0.08 &&
             bookImbalance >= 0.10 && micropriceBullish && vwapBullish && spreadSafe && higherTimeframeSafe
+        // Early launch catches the first upward leg before the full local-high breakout.
+        // 30s taker flow, 1m/3m price direction and live book must agree.
+        val earlyLaunch = !breakout && move1 > 0.02 && move3 > 0.0 &&
+            microImbalance >= 0.12 && buyImbalance >= 0.10 &&
+            bookImbalance >= 0.08 && micropriceBullish && vwapBullish &&
+            volumeRatio >= 1.05 && spreadSafe && higherTimeframeSafe && score >= 55
         val launch = breakout && volumeRatio >= 1.35 && microImbalance >= 0.12 &&
             buyImbalance >= 0.12 && fiveImbalance >= 0.02 && bookImbalance >= 0.08 &&
             spreadSafe && higherTimeframeSafe && move3 > 0.0 && move5 > 0.0 && score >= 65
-        val stage = when { launch -> 3; prelaunch && score >= 55 -> 2; score >= 35 -> 1; else -> 0 }
+        val stage = when { launch -> 3; earlyLaunch -> 2; prelaunch && score >= 55 -> 1; score >= 35 -> 1; else -> 0 }
         if (stage == 0) return null
         val reason = when (stage) {
             3 -> "ЗАПУСК: пробой максимума, ускорение 1м/3м/5м, объём и LIVE-покупки подтверждены."
@@ -109,7 +118,7 @@ object LongsAtBottomImpulseAnalysis {
             "3m=${String.format(java.util.Locale.US, "%.2f", move3)}%, 5m=${String.format(java.util.Locale.US, "%.2f", move5)}%, " +
             "30m=${String.format(java.util.Locale.US, "%.2f", move30)}%, стакан=${String.format(java.util.Locale.US, "%.2f", bookImbalance)}."
         return LongsAtBottomImpulseEvidence(symbol, price, stage, score, move1, move3, move5, move30, volumeRatio,
-            buyImbalance, bookImbalance, book.spreadPct, spreadSafe && higherTimeframeSafe, reason)
+            buyImbalance, bookImbalance, book.spreadPct, ActiveAltcoinUniverse.executionReady(book, flow, nowMs) && higherTimeframeSafe, reason)
     }
 
     fun rank(candidates: List<LongsAtBottomImpulseEvidence>): List<LongsAtBottomImpulseEvidence> =
