@@ -11,6 +11,14 @@ class ActiveAltcoinUniverseTest {
         }
     }
 
+    @Test fun acceptsOnlyTradingUsdtLinearPerpetualContracts() {
+        assertTrue(ActiveAltcoinUniverse.isUsdtLinearPerpetual("LinearPerpetual", "Trading", "USDT", "USDT"))
+        assertFalse(ActiveAltcoinUniverse.isUsdtLinearPerpetual("Spot", "Trading", "USDT", "USDT"))
+        assertFalse(ActiveAltcoinUniverse.isUsdtLinearPerpetual("LinearFutures", "Trading", "USDT", "USDT"))
+        assertFalse(ActiveAltcoinUniverse.isUsdtLinearPerpetual("LinearPerpetual", "Settling", "USDT", "USDT"))
+        assertFalse(ActiveAltcoinUniverse.isUsdtLinearPerpetual("LinearPerpetual", "Trading", "USDC", "USDC"))
+    }
+
     @Test fun acceptsLiquidAltcoinsWithTightSpread() {
         assertTrue(ActiveAltcoinUniverse.isEligible("SUIUSDT", 25_000_000.0, 1.000, 1.0005))
     }
