@@ -23,7 +23,7 @@ object BybitPublicStream {
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
-    private val candleSeedExecutor = Executors.newFixedThreadPool(2)
+    private val candleSeedExecutor = Executors.newFixedThreadPool(6)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
     private val recoveryGeneration = AtomicLong(0L)
@@ -53,7 +53,7 @@ object BybitPublicStream {
         appContext = context.applicationContext
         val openSymbols = openPositionSymbols(context)
         activeSymbols = BybitStreamConfig.normalizeSymbols(openSymbols + activeSymbols)
-        liquidationSymbols = openSymbols.toSet()
+        liquidationSymbols = openSymbols.filter { it in activeSymbols }.toSet()
         if (running.compareAndSet(false, true)) {
             setStatus("Подключение к публичному потоку Bybit…")
             connect()
