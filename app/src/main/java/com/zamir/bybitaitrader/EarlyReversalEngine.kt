@@ -277,6 +277,10 @@ object EarlyReversalEngine {
         // Rank stronger phase first, then score and independent LIVE flow evidence.
         val selectedEntries = candidates.asSequence()
             .filter { it.phase >= 2 && it.price.isFinite() && it.price > 0.0 && it.executionCostReady }
+            .filter { candidate ->
+                val lastEntryAt = prefs.getLong("longsUdnoLastEntry_${candidate.symbol}", 0L)
+                lastEntryAt <= 0L || now < lastEntryAt || now - lastEntryAt >= 15 * 60_000L
+            }
             .filter { openSymbols.add(it.symbol) }
             .sortedWith(
                 compareByDescending<Candidate> { it.phase }
@@ -301,6 +305,7 @@ object EarlyReversalEngine {
                 .put("mode", "PAPER").put("status", "Открыта демо")
                 .put("entryEngine", entry.entryEngine))
             tradesToday++
+            editor.putLong("longsUdnoLastEntry_${entry.symbol}", now)
             val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
                 JSONObject().put("approved", true)
