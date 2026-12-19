@@ -90,11 +90,11 @@ object MarketEngine {
  prefs.edit().putString("streamUniverseSymbols",org.json.JSONArray(streamSymbols).toString())
   .putLong("streamUniverseUpdatedAt",System.currentTimeMillis()).apply()
  BybitPublicStream.updateSymbols(ctx,streamSymbols)
- val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols)
- // Independent early-impulse radar uses only fresh live 1m candles, book and public-trade flow.
- val impulseCandidates=ImpulseHunterEngine.rank(
+ // Internal multi-timeframe impulse analysis feeds the unified Longs-at-Bottom engine.
+ // There is no second paper executor: EarlyReversalEngine owns all entries and exits.
+ val impulseCandidates=LongsAtBottomImpulseAnalysis.rank(
   BybitPublicStream.activeSymbols().mapNotNull{symbol->
-   ImpulseHunterEngine.evaluate(
+   LongsAtBottomImpulseAnalysis.evaluate(
     symbol,
     BybitPublicStream.liveCandleSeries(symbol,now),
     BybitPublicStream.liveOrderBookMetrics(symbol,now),
@@ -103,17 +103,17 @@ object MarketEngine {
    )
   }
  ).take(15)
- val impulseEntriesOpened=ImpulseHunterEngine.executePaperEntries(ctx,impulseCandidates,now)
- prefs.edit().putInt("impulseHunterAutoEntriesLastScan",impulseEntriesOpened)
-  .putLong("impulseHunterAutoEntriesScanAt",now).apply()
+ val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols,impulseCandidates)
+ prefs.edit().putInt("longsUdnoImpulseSignalsLastScan",impulseCandidates.size)
+  .putLong("longsUdnoImpulseScanAt",now).apply()
  val impulseJson=org.json.JSONArray()
  impulseCandidates.forEach{x->impulseJson.put(JSONObject()
   .put("symbol",x.symbol).put("price",x.price).put("stage",x.stage).put("score",x.score)
   .put("move1mPct",x.move1mPct).put("move3mPct",x.move3mPct).put("move5mPct",x.move5mPct).put("move30mPct",x.move30mPct)
   .put("buyImbalance1m",x.buyImbalance1m).put("bookImbalance",x.bookImbalance).put("spreadPct",x.spreadPct)
-  .put("executionReady",x.executionReady).put("autoEntryEligible",ImpulseHunterEngine.isAutoEntryEligible(x)).put("reason",x.reason))}
- prefs.edit().putString("impulseHunterCandidates",impulseJson.toString())
-  .putLong("impulseHunterUpdated",now).apply()
+  .put("executionReady",x.executionReady).put("autoEntryEligible",LongsAtBottomImpulseAnalysis.isAutoEntryEligible(x)).put("reason",x.reason))}
+ prefs.edit().putString("longsUdnoImpulseEvidence",impulseJson.toString())
+  .putLong("longsUdnoImpulseUpdated",now).apply()
 val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit<Signal?>{try{analyze(pair.first)}catch(_:Exception){null}}};val data=futures.mapNotNull{try{it.get()}catch(_:Exception){null}};pool.shutdown();val hybridMode=prefs.getString("strategyMode","hybrid")=="hybrid"
  val hybridResults=if(hybridMode){
   val symbols=pairs.take(25).map{it.first}.toSet()
@@ -142,5 +142,5 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putString("backtest",data.take(10).joinToString("\\n"){"${it.symbol}:\\n${StrategyLab.report(it.closes,ctx)}"})
    .putString("hybridReport",hybridReport)
    .apply()
- return "ТОП-200 альткоинов: ${earlyCandidates.size} кандидатов разворота • Impulse Hunter: ${impulseCandidates.size} сигналов, авто-входов: $impulseEntriesOpened • демо LONG: $300/позиция, до 5 • новостей: $newsCount"}
+ return "ТОП-200 альткоинов: ${earlyCandidates.size} кандидатов разворота • единый радар импульса: ${impulseCandidates.size} подтверждений • единый демо-движок LONG: $300/позиция, до 5 • новостей: $newsCount"}
 }
