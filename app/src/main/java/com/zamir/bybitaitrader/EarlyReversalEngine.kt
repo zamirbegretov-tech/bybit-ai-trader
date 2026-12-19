@@ -17,7 +17,7 @@ object EarlyReversalEngine {
     private const val POSITION_USD = 300.0
     private const val BASE_TARGET = 2.0
     private const val STOP_LOSS = 2.0
-    private const val MAX_OPEN_POSITIONS = 3
+    private const val MAX_OPEN_POSITIONS = 5
 
     // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
     // for the scanner's network-heavy candidate analysis.
