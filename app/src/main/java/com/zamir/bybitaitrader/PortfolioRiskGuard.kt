@@ -8,9 +8,9 @@ data class PortfolioRiskInput(
     val proposedSymbol: String,
     val proposedNotionalUsd: Double,
     val openPositions: List<DemoOpenPosition>,
-    val maxPositions: Int = 3,
+    val maxPositions: Int = 5,
     val maxPositionUsd: Double = 300.0,
-    val maxPortfolioExposurePct: Double = 30.0,
+    val maxPortfolioExposurePct: Double = 50.0,
     val maxDailyLossPct: Double = 1.0
 )
 
