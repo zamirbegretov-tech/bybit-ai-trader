@@ -10,8 +10,8 @@ object PaperExitPolicy {
     ): String? {
         if (!currentGainPct.isFinite() || !stopLossPct.isFinite() || stopLossPct <= 0.0) return null
         if (takeProfitPct != null && (!takeProfitPct.isFinite() || takeProfitPct <= 0.0)) return null
-        // A null target means open-ended profit capture: only the protective stop can close.
-        if (trailingFloorPct == null && takeProfitPct != null && currentGainPct >= takeProfitPct) {
+        // A configured target always wins, even while adaptive trailing protection is active.
+        if (takeProfitPct != null && currentGainPct >= takeProfitPct) {
             return "Цель прибыли +${takeProfitPct}%"
         }
         if (trailingFloorPct == null && currentGainPct <= -stopLossPct) return "Стоп-лосс -${stopLossPct}%"
