@@ -35,5 +35,6 @@ object StreamUniverseSelector {
         return (liquid + momentum + valid.sortedByDescending { it.turnover24h })
             .distinctBy { it.symbol }
             .take(maxSymbols)
+            .map { it.symbol }
     }
 }
