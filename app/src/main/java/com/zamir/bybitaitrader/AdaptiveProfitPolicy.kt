@@ -2,6 +2,7 @@ package com.zamir.bybitaitrader
 
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.floor
 
 /**
  * Paper-only adaptive trailing policy. No fixed profit target.
@@ -71,9 +72,6 @@ object AdaptiveProfitPolicy {
             .orEmpty()
         val atr = calculateAtr(confirmed)
         val atrPct = atr?.let { it / peakPrice * 100.0 }
-        val atrStop = if (atr != null) peakPrice - atr * multiplier else null
-        val swingLow = confirmed.takeLast(5).takeIf { it.size >= 3 }?.minOfOrNull { it.low }
-        // Keep a small buffer below the confirmed swing low to avoid exiting on a single touch.
         // Exact one-percentage-point trailing gap from the best observed gain.
         // ATR and order-flow remain diagnostics only; they cannot tighten this user-defined gap.
         val lockedFloorPct = (peakGainPct - MIN_LOCKED_GAIN_PCT).coerceAtLeast(MIN_LOCKED_GAIN_PCT)
