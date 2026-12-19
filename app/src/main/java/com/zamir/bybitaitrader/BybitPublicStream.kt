@@ -24,6 +24,7 @@ object BybitPublicStream {
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
     private val recoveryGeneration = AtomicLong(0L)
     private val lastMessageAt = AtomicLong(0L)
     private val reconnectPending = AtomicBoolean(false)
@@ -84,7 +85,7 @@ object BybitPublicStream {
                     current.close(1011, "subscription update failed")
                 } else {
                     setStatus("Поток обновлён • ${next.size} ликвидных контрактов")
-                    added.forEach { requestBookRecovery(it) }
+                    added.forEach { requestBookRecovery(it); seedOneMinuteHistory(it) }
                 }
             }
         }
@@ -122,6 +123,47 @@ object BybitPublicStream {
         val snapshot = candleStores["$symbol:1"]?.snapshot(nowMs, 120_000L) ?: return null
         if (!snapshot.isFresh || snapshot.hasGap) return null
         return snapshot
+    }
+
+    /**
+     * Seed a rolling 1m candle history after each subscription/reconnect. This lets
+     * derived 3m/5m/30m windows warm up immediately instead of waiting 30+ minutes.
+     */
+    private fun seedOneMinuteHistory(symbol: String) {
+        val key = "$symbol:1"
+        if (!candleSeedInFlight.add(key)) return
+        recoveryExecutor.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val response = MarketEngine.getPublicApiJson(
+                    "/v5/market/kline?category=linear&symbol=$symbol&interval=1&limit=120"
+                )
+                val rows = response.getJSONObject("result").getJSONArray("list")
+                val store = candleStores.getOrPut(key) { MarketCandleStore(60_000L, 300) }
+                for (i in rows.length() - 1 downTo 0) {
+                    val row = rows.optJSONArray(i) ?: continue
+                    val start = row.optString(0).toLongOrNull() ?: continue
+                    val end = start + 60_000L - 1L
+                    val confirmed = start + 60_000L <= now
+                    val updatedAt = if (confirmed) minOf(now, start + 60_000L) else now
+                    val candle = MarketCandle(
+                        startTimeMs = start, endTimeMs = end,
+                        open = row.optString(1).toDoubleOrNull() ?: Double.NaN,
+                        high = row.optString(2).toDoubleOrNull() ?: Double.NaN,
+                        low = row.optString(3).toDoubleOrNull() ?: Double.NaN,
+                        close = row.optString(4).toDoubleOrNull() ?: Double.NaN,
+                        volume = row.optString(5).toDoubleOrNull() ?: Double.NaN,
+                        turnover = row.optString(6).toDoubleOrNull() ?: Double.NaN,
+                        confirmed = confirmed, updatedAtMs = updatedAt
+                    )
+                    store.upsert(candle, now)
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Не удалось загрузить начальную историю 1m для $symbol", error)
+            } finally {
+                candleSeedInFlight.remove(key)
+            }
+        }
     }
 
     private fun openPositionSymbols(context: Context): List<String> {
@@ -174,7 +216,7 @@ object BybitPublicStream {
                     webSocket.close(1011, "initial subscription send failed")
                     return
                 }
-                activeSymbols.forEach { requestBookRecovery(it) }
+                activeSymbols.forEach { requestBookRecovery(it); seedOneMinuteHistory(it) }
                 heartbeat?.cancel(false)
                 heartbeat = scheduler.scheduleAtFixedRate({
                     if (!running.get() || !connected) return@scheduleAtFixedRate
