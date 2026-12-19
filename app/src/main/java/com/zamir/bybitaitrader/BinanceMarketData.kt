@@ -147,9 +147,13 @@ object BinancePublicStream {
     }
 
     private fun sendOperation(ws: WebSocket, method: String, params: List<String>) {
-        params.chunked(150).forEachIndexed { index, chunk ->
-            ws.send(JSONObject().put("method", method).put("params", JSONArray(chunk))
-                .put("id", System.currentTimeMillis().toInt() + index).toString())
+        params.chunked(200).forEachIndexed { index, chunk ->
+            scheduler.schedule({
+                if (connected && socket === ws) {
+                    ws.send(JSONObject().put("method", method).put("params", JSONArray(chunk))
+                        .put("id", System.currentTimeMillis().toInt() + index).toString())
+                }
+            }, index * 300L, TimeUnit.MILLISECONDS)
         }
     }
 
