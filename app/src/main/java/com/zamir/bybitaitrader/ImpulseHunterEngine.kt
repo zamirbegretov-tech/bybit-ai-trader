@@ -5,14 +5,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Multi-window impulse detector with paper-only execution. Never sends exchange orders. */
-data class ImpulseCandidate(
+data class LongsAtBottomImpulseEvidence(
     val symbol: String, val price: Double, val stage: Int, val score: Int,
-    val move1mPct: Double, val move3mPct: Double, val move5mPct: Double, val move30mPct: Double,
+    val move1mPct: Double, val move3mPct: Double, val move5mPct: Double, val move30mPct: Double, val volumeRatio: Double,
     val buyImbalance1m: Double, val bookImbalance: Double, val spreadPct: Double,
     val executionReady: Boolean, val reason: String
 )
 
-object ImpulseHunterEngine {
+object LongsAtBottomImpulseAnalysis {
     private const val PAPER_POSITION_USD = 300.0
     private const val MAX_OPEN_POSITIONS = 5
     private const val MAX_EXPOSURE_PCT = 50.0
@@ -119,54 +119,6 @@ object ImpulseHunterEngine {
             "30m=${String.format(java.util.Locale.US, "%.2f", move30)}%, стакан=${String.format(java.util.Locale.US, "%.2f", bookImbalance)}."
         return ImpulseCandidate(symbol, price, stage, score, move1, move3, move5, move30,
             buyImbalance, bookImbalance, book.spreadPct, spreadSafe && higherTimeframeSafe, reason)
-    }
-
-    /** Opens only fully confirmed stage-3 signals into the shared virtual portfolio. */
-    fun executePaperEntries(context: Context, candidates: List<ImpulseCandidate>,
-        nowMs: Long = System.currentTimeMillis()): Int = synchronized(EarlyReversalEngine.portfolioLock) {
-        val prefs = context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("demoTradingEnabled", true)) return@synchronized 0
-        val positions = try { JSONArray(prefs.getString("positions", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        val history = try { JSONArray(prefs.getString("history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        val balance = prefs.getFloat("balance", 3000f).toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 3000.0
-        val openSymbols = (0 until positions.length()).mapNotNull { positions.optJSONObject(it)?.optString("sym") }.toMutableSet()
-        var opened = 0
-        for (candidate in rank(candidates).filter(::isAutoEntryEligible)) {
-            if (positions.length() >= MAX_OPEN_POSITIONS) break
-            if (!openSymbols.add(candidate.symbol)) continue
-            val cooldownKey = "impulseLastEntry_${candidate.symbol}"
-            val lastEntry = prefs.getLong(cooldownKey, 0L)
-            if (lastEntry > 0L && nowMs >= lastEntry && nowMs - lastEntry < ENTRY_COOLDOWN_MS) continue
-            val exposure = (0 until positions.length()).sumOf {
-                positions.optJSONObject(it)?.optDouble("notional", 0.0)?.takeIf { n -> n.isFinite() && n > 0.0 } ?: 0.0
-            }
-            if ((exposure + PAPER_POSITION_USD) / balance * 100.0 > MAX_EXPOSURE_PCT) break
-            val entry = candidate.price
-            positions.put(JSONObject().put("sym", candidate.symbol).put("side", "LONG")
-                .put("entry", entry).put("markPrice", entry).put("notional", PAPER_POSITION_USD)
-                .put("qty", PAPER_POSITION_USD / entry).put("peakGainPct", 0.0)
-                .put("sl", entry * 0.98).put("openedAt", nowMs)
-                .put("reason", "Impulse Hunter • подтверждённый запуск. ${candidate.reason}")
-                .put("entryPhase", 3).put("entryScore", candidate.score)
-                .put("entryVolumeRatio", 0.0).put("entryMove5m", candidate.move5mPct)
-                .put("entryMove15m", candidate.move30mPct)
-                .put("entryFlowEvidenceScore", candidate.score).put("entryFlowEvidenceComplete", true)
-                .put("mode", "PAPER").put("status", "Открыта демо • Impulse Hunter")
-                .put("entryEngine", "IMPULSE_HUNTER").put("takeProfitMode", "OPEN_ENDED_ADAPTIVE"))
-            history.put(JSONObject().put("event", "ДЕМО ВХОД").put("symbol", candidate.symbol)
-                .put("side", "LONG").put("entry", entry).put("notional", PAPER_POSITION_USD).put("pnl", 0.0)
-                .put("reason", "Автоматический вход Impulse Hunter • стадия 3 • score ${candidate.score}/100. ${candidate.reason}")
-                .put("entryPhase", 3).put("entryScore", candidate.score).put("time", nowMs))
-            prefs.edit().putLong(cooldownKey, nowMs).apply()
-            opened++
-        }
-        prefs.edit().putString("positions", positions.toString()).putString("history", history.toString())
-            .putLong("impulseLastAutoEntryAt", nowMs)
-            .putInt("impulseAutoEntriesTotal", prefs.getInt("impulseAutoEntriesTotal", 0) + opened)
-            .putString("impulseAutoEntryStatus", if (opened > 0) "Автоматически открыто демо-позиций: ${opened}"
-                else if (positions.length() >= MAX_OPEN_POSITIONS) "Ожидание свободного слота • лимит 5 демо-позиций"
-                else "Ожидание подтверждённого запуска стадии 3").apply()
-        opened
     }
 
     fun rank(candidates: List<ImpulseCandidate>): List<ImpulseCandidate> =
