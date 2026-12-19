@@ -15,7 +15,7 @@ import kotlin.math.min
 object EarlyReversalEngine {
     private const val START_BALANCE = 3000.0
     private const val POSITION_USD = 300.0
-    private const val BASE_TARGET = 2.0
+    private const val BASE_TARGET = 2.5
     private const val STOP_LOSS = 2.0
     private const val MAX_OPEN_POSITIONS = 5
 
@@ -231,7 +231,7 @@ object EarlyReversalEngine {
             )
             val exitReason = PaperExitPolicy.exitReason(
                 currentGainPct = current,
-                takeProfitPct = null,
+                takeProfitPct = BASE_TARGET,
                 stopLossPct = STOP_LOSS,
                 trailingFloorPct = if (adaptive.active) adaptive.stopGainPct else null
             )
@@ -244,7 +244,7 @@ object EarlyReversalEngine {
                 .put("adaptiveFlowWeak", adaptive.flowWeak)
                 .put("adaptiveReason", adaptive.reason)
                 .put("sl", adaptive.stopPrice)
-                .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
+                .put("takeProfitMode", "FIXED_2_5_WITH_ADAPTIVE_PROTECTION")
             p.remove("tp")
             val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
             val unrealized = notional * current / 100.0
