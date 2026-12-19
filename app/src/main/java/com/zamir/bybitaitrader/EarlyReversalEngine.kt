@@ -36,7 +36,8 @@ object EarlyReversalEngine {
         val flowEvidenceScore: Int = 0,
         val flowEvidenceComplete: Boolean = false,
         val flowEvidenceReason: String = "LIVE Order Flow ожидается",
-        val executionCostReady: Boolean = false
+        val executionCostReady: Boolean = false,
+        val entryEngine: String = "LONGS_UDNO"
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -65,7 +66,7 @@ object EarlyReversalEngine {
         return out
     }
 
-    fun scan(context: Context, symbols: List<String>): List<Candidate> {
+    fun scan(context: Context, symbols: List<String>, impulseEvidence: List<LongsAtBottomImpulseEvidence> = emptyList()): List<Candidate> {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
@@ -118,14 +119,48 @@ object EarlyReversalEngine {
             } catch (_: Exception) { null }
         }.filter { it != null }.map { it!! }.collect(java.util.stream.Collectors.toList())
             .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
-        val top = found.take(20)
+        // Merge impulse confirmation into the SAME Longs-at-Bottom candidate stream.
+        // The impulse radar is analysis only; every entry is still selected and opened
+        // below by this engine's single portfolio manager.
+        val impulseEntries = impulseEvidence
+            .filter { LongsAtBottomImpulseAnalysis.isAutoEntryEligible(it) }
+            .map { signal ->
+                latestPrices[signal.symbol] = signal.price
+                Candidate(
+                    symbol = signal.symbol,
+                    price = signal.price,
+                    phase = 3,
+                    score = signal.score,
+                    move5m = signal.move5mPct,
+                    move15m = signal.move30mPct,
+                    volumeRatio = signal.volumeRatio,
+                    fromLowPct = 0.0,
+                    reason = "Лонги у дна • подтверждение импульсом: ${signal.reason}",
+                    flowEvidenceScore = signal.score,
+                    flowEvidenceComplete = true,
+                    flowEvidenceReason = "Подтверждены 30s/1m flow, 3m/5m импульс, 30m контекст и стакан.",
+                    executionCostReady = signal.executionReady,
+                    entryEngine = "LONGS_UDNO_IMPULSE"
+                )
+            }
+        val top = (found + impulseEntries)
+            .groupBy { it.symbol }
+            .values.map { sameSymbol ->
+                sameSymbol.maxWith(compareBy<Candidate> { it.phase }
+                    .thenBy { it.score }
+                    .thenBy { if (it.flowEvidenceComplete) it.flowEvidenceScore else -1 })
+            }
+            .sortedWith(compareByDescending<Candidate> { it.phase }
+                .thenByDescending { it.score }
+                .thenByDescending { it.flowEvidenceScore })
+            .take(20)
         prefs.edit()
             .putString("earlyReversalCandidates", JSONArray().also { a ->
                 top.forEach { x -> a.put(JSONObject()
                     .put("symbol", x.symbol).put("price", x.price).put("phase", x.phase)
                     .put("score", x.score).put("move5m", x.move5m).put("move15m", x.move15m)
                     .put("volumeRatio", x.volumeRatio).put("fromLowPct", x.fromLowPct)
-                    .put("reason", x.reason)
+                    .put("reason", x.reason).put("entryEngine", x.entryEngine)
                     .put("flowEvidenceScore", x.flowEvidenceScore)
                     .put("flowEvidenceComplete", x.flowEvidenceComplete)
                     .put("flowEvidenceReason", x.flowEvidenceReason)
@@ -263,7 +298,8 @@ object EarlyReversalEngine {
                 .put("entryMove5m", entry.move5m).put("entryMove15m", entry.move15m)
                 .put("entryFlowEvidenceScore", entry.flowEvidenceScore)
                 .put("entryFlowEvidenceComplete", entry.flowEvidenceComplete)
-                .put("mode", "PAPER").put("status", "Открыта демо"))
+                .put("mode", "PAPER").put("status", "Открыта демо")
+                .put("entryEngine", entry.entryEngine))
             tradesToday++
             val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
@@ -275,7 +311,8 @@ object EarlyReversalEngine {
                     .put("time", now).toString())
             history.put(JSONObject().put("event", "ДЕМО ВХОД").put("symbol", entry.symbol)
                 .put("side", "LONG").put("entry", entry.price).put("pnl", 0.0)
-                .put("reason", "Подтверждённый разворот, узкий спред и свежие LIVE-данные. ${entry.reason}")
+                .put("reason", "Единая стратегия «Лонги у дна»: подтверждение разворота/импульса, свежие LIVE-данные. ${entry.reason}")
+                .put("entryEngine", entry.entryEngine)
                 .put("entryPhase", entry.phase).put("entryScore", entry.score).put("time", now))
         }
         if (availableSlots == 0) {
