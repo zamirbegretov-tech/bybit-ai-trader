@@ -225,7 +225,10 @@ object EarlyReversalEngine {
         // Unrestricted virtual testing: no daily trade, open-position,
         // exposure or daily-loss limits. Prevent only duplicate positions per symbol.
         val enabled = true
-        var tradesToday = prefs.getInt("demoTradesToday", 0)
+        val day = now / 86_400_000L
+        val savedDay = prefs.getLong("demoDay", day)
+        var tradesToday = if (savedDay == day) prefs.getInt("demoTradesToday", 0) else 0
+        if (savedDay != day) editor.putLong("demoDay", day).putInt("demoTradesToday", 0)
         val openSymbols = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it)?.optString("sym") }.toSet()
         val entry = candidates.firstOrNull { it.phase >= 2 && !openSymbols.contains(it.symbol) }
         if (entry != null) {
