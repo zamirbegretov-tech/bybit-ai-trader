@@ -18,7 +18,7 @@ object EarlyReversalEngine {
     private const val MAX_OPEN = 3
     private const val MAX_DAILY_TRADES = 10
     private const val BASE_TARGET = 5.0
-    private const val STOP_LOSS = 2.0
+    private const val STOP_LOSS = DemoTradeConfig.STOP_LOSS_PERCENT
 
     // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
     // for the scanner's network-heavy candidate analysis.
@@ -186,7 +186,7 @@ object EarlyReversalEngine {
                 entryPrice = entry,
                 currentPrice = price,
                 peakPrice = peakPrice,
-                previousStopPrice = p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)),
+                previousStopPrice = if (p.optBoolean("trailingActive", false)) p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)) else entry * (1.0 - STOP_LOSS / 100.0),
                 candles = BybitPublicStream.liveCandleSeries(symbol, now),
                 book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
                 flow = BybitPublicStream.liveMarketIntelligence(symbol, now),
