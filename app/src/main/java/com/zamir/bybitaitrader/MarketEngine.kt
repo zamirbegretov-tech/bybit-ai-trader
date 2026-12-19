@@ -116,7 +116,7 @@ object MarketEngine {
   .putLong("longsUdnoImpulseUpdated",now).apply()
 val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit<Signal?>{try{analyze(pair.first)}catch(_:Exception){null}}};val data=futures.mapNotNull{try{it.get()}catch(_:Exception){null}};pool.shutdown();val hybridMode=prefs.getString("strategyMode","hybrid")=="hybrid"
  val hybridResults=if(hybridMode){
-  val symbols=pairs.take(25).map{it.first}.toSet()
+  val symbols=pairs.map{it.first}.toSet()
   val hp=Executors.newFixedThreadPool(4)
   val hf=data.filter{symbols.contains(it.symbol)}.map{signal->hp.submit<HybridDecision?>{HybridScalpingEngine.evaluate(signal.symbol)}}
   val result=hf.mapNotNull{try{it.get()}catch(_:Exception){null}}
