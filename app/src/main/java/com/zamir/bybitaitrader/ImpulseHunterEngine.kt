@@ -25,6 +25,7 @@ object ImpulseHunterEngine {
         flow: MarketIntelligenceSnapshot?,
         nowMs: Long = System.currentTimeMillis()
     ): ImpulseCandidate? {
+        if (ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(symbol)) return null
         if (series == null || !series.isFresh || series.hasGap || series.candles.size < 12) return null
         if (book == null || nowMs < book.updatedAtMs || nowMs - book.updatedAtMs > 5_000L) return null
         if (flow == null || !flow.isFresh || flow.ageMs == null || flow.ageMs !in 0L..5_000L) return null
@@ -56,7 +57,7 @@ object ImpulseHunterEngine {
         val mid = (book.bestBid + book.bestAsk) / 2.0
         val micropriceBullish = mid > 0.0 && book.microprice > mid
         val vwapBullish = flow.fiveMinutes.vwap > 0.0 && price >= flow.fiveMinutes.vwap
-        val spreadSafe = book.spreadPct.isFinite() && book.spreadPct in 0.0..0.12
+        val spreadSafe = book.spreadPct.isFinite() && book.spreadPct in 0.0..ActiveAltcoinUniverse.MAX_ENTRY_SPREAD_PCT
 
         var score = 0
         if (compression) score += 12
