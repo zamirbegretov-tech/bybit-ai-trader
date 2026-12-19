@@ -51,9 +51,7 @@ object EarlyReversalEngine {
     }
 
     private fun candles(symbol: String): List<Candle> {
-        val array = MarketEngine.getPublicApiJson(
-            "/v5/market/kline?category=linear&symbol=$symbol&interval=5&limit=40"
-        ).getJSONObject("result").getJSONArray("list")
+        val array = MarketDataRouter.publicKlineRows(symbol, "5m", 40)
         val out = ArrayList<Candle>()
         // Bybit returns newest first. Reverse to chronological order.
         for (i in array.length() - 1 downTo 0) {
@@ -112,8 +110,8 @@ object EarlyReversalEngine {
                     (if (phase == 3) "Сильный сигнал: EMA9 выше EMA21, объёмное ускорение и положительный импульс. " else "Разворот подтверждается: ") + "Возврат выше EMA9 и локального максимума, объём ${"%.2f".format(Locale.US, volumeRatio)}×. Отрыв от локального минимума ${"%.2f".format(Locale.US, fromLow)}%."
                 else
                     "Наблюдаем: снижение ${"%.2f".format(Locale.US, decline)}%, возможное истощение продавцов. Подтверждения входа пока нет."
-                val liveBook = BybitPublicStream.liveOrderBookMetrics(symbol, now)
-                val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol, now)
+                val liveBook = MarketDataRouter.liveOrderBookMetrics(symbol, now)
+                val liveFlow = MarketDataRouter.liveMarketIntelligence(symbol, now)
                 val flowEvidence = ReversalFlowEvidenceScorer.evaluate(liveBook, liveFlow, last.close, now)
                 val executionReady = ActiveAltcoinUniverse.executionReady(liveBook, liveFlow, now)
                 Candidate(
@@ -181,7 +179,7 @@ object EarlyReversalEngine {
             .apply()
         managePaperPositions(prefs, top, latestPrices, now)
         // A newly opened paper position must remain subscribed in the full 200-symbol stream.
-        BybitPublicStream.updateSymbols(context, symbols)
+        if (MarketDataRouter.currentExchange() == "BINANCE") BinancePublicStream.updateSymbols(context, symbols) else BybitPublicStream.updateSymbols(context, symbols)
         return top
     }
 
@@ -224,7 +222,7 @@ object EarlyReversalEngine {
                 currentPrice = price,
                 peakPrice = peakPrice,
                 previousStopPrice = p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)),
-                candles = BybitPublicStream.liveCandleSeries(symbol, now),
+                candles = MarketDataRouter.liveCandleSeries(symbol, now),
                 book = BybitPublicStream.liveOrderBookMetrics(symbol, now),
                 flow = BybitPublicStream.liveMarketIntelligence(symbol, now),
                 nowMs = now
@@ -336,7 +334,7 @@ object EarlyReversalEngine {
                 .put("entryFlowEvidenceScore", entry.flowEvidenceScore)
                 .put("entryFlowEvidenceComplete", entry.flowEvidenceComplete)
                 .put("mode", "PAPER").put("status", "Открыта демо")
-                .put("entryEngine", entry.entryEngine))
+                .put("entryEngine", entry.entryEngine).put("entryExchange", MarketDataRouter.currentExchange()))
             tradesToday++
             val currentExposure = (remaining.length() - 1) * POSITION_USD
             editor.putString("lastPortfolioRiskDecision",
