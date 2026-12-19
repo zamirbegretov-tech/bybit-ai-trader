@@ -12,7 +12,7 @@ import kotlin.math.max
  * sends an exchange order.
  */
 object PaperPositionGuardian {
-    private const val INITIAL_TARGET_PCT = 2.0
+    private const val INITIAL_TARGET_PCT = 2.5
     private const val INITIAL_STOP_PCT = 2.0
     private const val POSITION_USD = 300.0
     private const val PERSIST_INTERVAL_MS = 250L
@@ -84,7 +84,7 @@ object PaperPositionGuardian {
 
                 val exitReason = PaperExitPolicy.exitReason(
                     currentGainPct = currentGain,
-                    takeProfitPct = null,
+                    takeProfitPct = INITIAL_TARGET_PCT,
                     stopLossPct = INITIAL_STOP_PCT,
                     trailingFloorPct = if (adaptive.active) protected else null
                 )
@@ -101,7 +101,7 @@ object PaperPositionGuardian {
                     .put("adaptiveFlowWeak", adaptive.flowWeak)
                     .put("adaptiveReason", adaptive.reason)
                     .put("sl", stopPrice)
-                    .put("takeProfitMode", "OPEN_ENDED_ADAPTIVE")
+                    .put("takeProfitMode", "FIXED_2_5_WITH_ADAPTIVE_PROTECTION")
                 position.remove("tp")
                 position.put("markPrice", price)
                     .put("markUpdatedAt", now)
