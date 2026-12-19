@@ -63,7 +63,7 @@ class MarketForegroundService : Service() {
         super.onCreate()
         createNotificationChannel()
         startAsForeground()
-        BybitPublicStream.start(applicationContext)
+        MarketDataRouter.start(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -129,7 +129,7 @@ class MarketForegroundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
-        BybitPublicStream.stop()
+        MarketDataRouter.stop()
         super.onDestroy()
     }
 
