@@ -49,7 +49,8 @@ object ImpulseHunterEngine {
         val oneTotal = flow.oneMinute.buyVolume + flow.oneMinute.sellVolume
         val fiveTotal = flow.fiveMinutes.buyVolume + flow.fiveMinutes.sellVolume
         if (flow.thirtySeconds.tradeCount < 3 || flow.oneMinute.tradeCount < 5 || oneTotal <= 0.0 || fiveTotal <= 0.0) return null
-        val microImbalance = flow.thirtySeconds.buyImbalance\n        val buyImbalance = (flow.oneMinute.buyVolume - flow.oneMinute.sellVolume) / oneTotal
+        val microImbalance = flow.thirtySeconds.buyImbalance
+        val buyImbalance = (flow.oneMinute.buyVolume - flow.oneMinute.sellVolume) / oneTotal
         val fiveImbalance = (flow.fiveMinutes.buyVolume - flow.fiveMinutes.sellVolume) / fiveTotal
         val bookImbalance = book.imbalance
         val mid = (book.bestBid + book.bestAsk) / 2.0
@@ -59,7 +60,8 @@ object ImpulseHunterEngine {
 
         var score = 0
         if (compression) score += 12
-        if (microImbalance >= 0.18) score += 18\n        if (buyImbalance >= 0.12) score += 12
+        if (microImbalance >= 0.18) score += 18
+        if (buyImbalance >= 0.12) score += 12
         if (fiveImbalance >= 0.05) score += 10
         if (bookImbalance >= 0.10) score += 15
         if (micropriceBullish) score += 8
