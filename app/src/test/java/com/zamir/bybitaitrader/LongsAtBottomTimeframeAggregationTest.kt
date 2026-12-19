@@ -27,7 +27,7 @@ class LongsAtBottomTimeframeAggregationTest {
         val bars = LongsAtBottomImpulseAnalysis.aggregateCandles(candles(6), 3)
         assertEquals(2, bars.size)
         assertEquals(100.0, bars.first().open, 0.0)
-        assertEquals(104.0, bars.first().close, 0.0)
+        assertEquals(103.0, bars.first().close, 0.0)
         assertEquals(30.0, bars.first().volume, 0.0)
     }
 
