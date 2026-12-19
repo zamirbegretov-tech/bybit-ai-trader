@@ -108,7 +108,7 @@ object LongsAtBottomImpulseAnalysis {
         } + " 30s=${String.format(java.util.Locale.US, "%.2f", microImbalance)}, 1m=${String.format(java.util.Locale.US, "%.2f", buyImbalance)}, " +
             "3m=${String.format(java.util.Locale.US, "%.2f", move3)}%, 5m=${String.format(java.util.Locale.US, "%.2f", move5)}%, " +
             "30m=${String.format(java.util.Locale.US, "%.2f", move30)}%, стакан=${String.format(java.util.Locale.US, "%.2f", bookImbalance)}."
-        return LongsAtBottomImpulseEvidence(symbol, price, stage, score, move1, move3, move5, move30,
+        return LongsAtBottomImpulseEvidence(symbol, price, stage, score, move1, move3, move5, move30, volumeRatio,
             buyImbalance, bookImbalance, book.spreadPct, spreadSafe && higherTimeframeSafe, reason)
     }
 
