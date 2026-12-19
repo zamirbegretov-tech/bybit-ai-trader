@@ -35,13 +35,13 @@ object LongsAtBottomImpulseAnalysis {
             }
     }
 
-    fun isAutoEntryEligible(candidate: ImpulseCandidate): Boolean =
+    fun isAutoEntryEligible(candidate: LongsAtBottomImpulseEvidence): Boolean =
         candidate.stage == 3 && candidate.score >= 65 && candidate.executionReady &&
             candidate.price.isFinite() && candidate.price > 0.0 &&
             candidate.spreadPct.isFinite() && candidate.spreadPct in 0.0..ActiveAltcoinUniverse.MAX_ENTRY_SPREAD_PCT
 
     fun evaluate(symbol: String, series: CandleSeriesSnapshot?, book: OrderBookMetrics?,
-        flow: MarketIntelligenceSnapshot?, nowMs: Long = System.currentTimeMillis()): ImpulseCandidate? {
+        flow: MarketIntelligenceSnapshot?, nowMs: Long = System.currentTimeMillis()): LongsAtBottomImpulseEvidence? {
         if (ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(symbol)) return null
         if (series == null || !series.isFresh || series.hasGap || series.candles.size < 35) return null
         if (book == null || nowMs < book.updatedAtMs || nowMs - book.updatedAtMs > 5_000L) return null
@@ -117,11 +117,11 @@ object LongsAtBottomImpulseAnalysis {
         } + " 30s=${String.format(java.util.Locale.US, "%.2f", microImbalance)}, 1m=${String.format(java.util.Locale.US, "%.2f", buyImbalance)}, " +
             "3m=${String.format(java.util.Locale.US, "%.2f", move3)}%, 5m=${String.format(java.util.Locale.US, "%.2f", move5)}%, " +
             "30m=${String.format(java.util.Locale.US, "%.2f", move30)}%, стакан=${String.format(java.util.Locale.US, "%.2f", bookImbalance)}."
-        return ImpulseCandidate(symbol, price, stage, score, move1, move3, move5, move30,
+        return LongsAtBottomImpulseEvidence(symbol, price, stage, score, move1, move3, move5, move30,
             buyImbalance, bookImbalance, book.spreadPct, spreadSafe && higherTimeframeSafe, reason)
     }
 
-    fun rank(candidates: List<ImpulseCandidate>): List<ImpulseCandidate> =
-        candidates.sortedWith(compareByDescending<ImpulseCandidate> { it.stage }
+    fun rank(candidates: List<LongsAtBottomImpulseEvidence>): List<LongsAtBottomImpulseEvidence> =
+        candidates.sortedWith(compareByDescending<LongsAtBottomImpulseEvidence> { it.stage }
             .thenByDescending { it.score }.thenByDescending { it.move1mPct })
 }
