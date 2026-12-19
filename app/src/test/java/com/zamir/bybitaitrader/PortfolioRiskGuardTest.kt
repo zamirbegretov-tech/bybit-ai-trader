@@ -12,9 +12,15 @@ class PortfolioRiskGuardTest {
         assertEquals(10.0, d.projectedExposurePct, 1e-9)
     }
 
-    @Test fun blocksFourthPositionAndDuplicateSymbol() {
-        val full = base().copy(openPositions = listOf(DemoOpenPosition("A", 300.0), DemoOpenPosition("B", 300.0), DemoOpenPosition("C", 300.0)))
-        assertFalse(PortfolioRiskGuard.evaluate(full).approved)
+    @Test fun allowsFivePositionsAndBlocksSixthAndDuplicateSymbol() {
+        val five = base().copy(openPositions = listOf(
+            DemoOpenPosition("A", 300.0), DemoOpenPosition("B", 300.0),
+            DemoOpenPosition("C", 300.0), DemoOpenPosition("D", 300.0),
+            DemoOpenPosition("E", 300.0)
+        ))
+        assertFalse(PortfolioRiskGuard.evaluate(five).approved)
+        val four = base().copy(openPositions = five.openPositions.dropLast(1))
+        assertTrue(PortfolioRiskGuard.evaluate(four).approved)
         val duplicate = base().copy(openPositions = listOf(DemoOpenPosition("solusdt", 300.0)))
         assertFalse(PortfolioRiskGuard.evaluate(duplicate).approved)
     }
