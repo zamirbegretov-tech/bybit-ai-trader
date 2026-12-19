@@ -6,7 +6,7 @@ package com.zamir.bybitaitrader
  */
 object DemoTradeConfig {
     const val TAKE_PROFIT_PERCENT = 1.7
-    const val STOP_LOSS_PERCENT = 2.0
+    const val STOP_LOSS_PERCENT = 6.0
     const val RISK_PER_TRADE = 0.0025
 
     fun stopDistance(entryPrice: Double): Double {
