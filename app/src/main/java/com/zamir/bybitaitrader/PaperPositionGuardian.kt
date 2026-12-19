@@ -77,9 +77,9 @@ object PaperPositionGuardian {
                     currentPrice = price,
                     peakPrice = peakPrice,
                     previousStopPrice = position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)),
-                    candles = MarketDataRouter.liveCandleSeries(symbol, now),
-                    book = MarketDataRouter.liveOrderBookMetrics(symbol, now),
-                    flow = MarketDataRouter.liveMarketIntelligence(symbol, now),
+                    candles = MarketDataRouter.liveCandleSeriesFor(entryExchange, symbol, now),
+                    book = MarketDataRouter.liveOrderBookMetricsFor(entryExchange, symbol, now),
+                    flow = MarketDataRouter.liveMarketIntelligenceFor(entryExchange, symbol, now),
                     nowMs = now
                 )
                 val protected = adaptive.stopGainPct
