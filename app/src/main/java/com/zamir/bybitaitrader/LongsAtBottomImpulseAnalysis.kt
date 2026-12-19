@@ -112,7 +112,7 @@ object LongsAtBottomImpulseAnalysis {
         if (stage == 0) return null
         val reason = when (stage) {
             3 -> "ЗАПУСК: пробой максимума, ускорение 1м/3м/5м, объём и LIVE-покупки подтверждены."
-            2 -> "ПРЕДИМПУЛЬС: сжатие диапазона, покупательский CVD, поддержка стакана и цена выше VWAP."
+            2 -> "РАННИЙ ВХОД: первые положительные 1м/3м свечи, покупательский поток 30s и поддержка стакана."
             else -> "ПОДГОТОВКА: ранний спрос замечен, но подтверждения для входа нет."
         } + " 30s=${String.format(java.util.Locale.US, "%.2f", microImbalance)}, 1m=${String.format(java.util.Locale.US, "%.2f", buyImbalance)}, " +
             "3m=${String.format(java.util.Locale.US, "%.2f", move3)}%, 5m=${String.format(java.util.Locale.US, "%.2f", move5)}%, " +
