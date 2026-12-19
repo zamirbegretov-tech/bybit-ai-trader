@@ -112,7 +112,9 @@ object MarketEngine {
    prefs.edit().putString("lastBybitMarketError",error.message?:error.javaClass.simpleName).apply()
    null
   }
-  val pairs:List<Pair<String,Double>> = if(bybitPairs!=null && bybitPairs.isNotEmpty() && BybitPublicStream.isConnected()) {
+  val bybitLiveReady = BybitPublicStream.isConnected() &&
+   BybitPublicStream.readySymbolsCount(now) >= minOf(5, bybitPairs?.size ?: 5)
+  val pairs:List<Pair<String,Double>> = if(bybitPairs!=null && bybitPairs.isNotEmpty() && bybitLiveReady) {
    MarketDataRouter.selectBybit(ctx,bybitPairs.map{it.first})
    prefs.edit().putString("marketDataExchange","BYBIT").putString("marketDataStatus","Bybit Futures LIVE").apply()
    bybitPairs
@@ -123,7 +125,9 @@ object MarketEngine {
    }
    if(binancePairs.isNotEmpty()) {
     MarketDataRouter.selectBinance(ctx,binancePairs.map{it.first})
-    prefs.edit().putString("marketDataExchange","BINANCE").putString("marketDataStatus","Binance USD-M Futures LIVE").apply()
+    val fallbackReason = if (bybitPairs == null) "Bybit API недоступен" else if (!BybitPublicStream.isConnected()) "Bybit WebSocket не подключён" else "Bybit LIVE-стакан/поток не готов"
+    prefs.edit().putString("marketDataExchange","BINANCE")
+     .putString("marketDataStatus","Binance USD-M Futures LIVE • резерв: $fallbackReason").apply()
     binancePairs
    } else if(bybitPairs!=null && bybitPairs.isNotEmpty()) {
     MarketDataRouter.selectBybit(ctx,bybitPairs.map{it.first})
