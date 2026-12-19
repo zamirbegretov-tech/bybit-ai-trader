@@ -1184,7 +1184,7 @@ class MainActivity : Activity() {
         ), blue)
         val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
         section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
-        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — разворот подтверждается: виртуальный вход $300. Этап 3 — сильный сигнал: дополнительное подтверждение. До 3 одновременных LONG-позиций."), green)
+        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — свечной разворот подтверждается. Демо-вход $300 разрешается только при согласии свежего Order Flow, Alternative Data и фильтра ликвидности. Если подтверждения расходятся — WAIT. До 3 одновременных LONG-позиций."), green)
         if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после сканирования 200 активных альткоинов Bybit."))
         for (phase in 3 downTo 1) {
             val matches = (0 until early.length()).mapNotNull { early.optJSONObject(it) }.filter { it.optInt("phase") == phase }
@@ -1203,7 +1203,7 @@ class MainActivity : Activity() {
                     item.optString("alternativeDataPhase", "ДАННЫХ НЕДОСТАТОЧНО") +
                     "\n" + item.optString("alternativeDataReason", "Альтернативные данные ещё не собраны.") +
                     if (item.optBoolean("entryQualityApproved")) "\nДемо-вход разрешён: $300, только виртуально." else "\nАвтовход заблокирован: " + item.optString("entryQualityReason", "ожидаем подтверждение данных.")
-                card(title, bodyText(detail), if (phase >= 2) green else muted)
+                card(title, bodyText(detail), if (item.optBoolean("entryQualityApproved")) green else muted)
             }
         }
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
