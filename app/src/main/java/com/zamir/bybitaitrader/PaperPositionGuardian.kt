@@ -12,7 +12,7 @@ import kotlin.math.max
  * sends an exchange order.
  */
 object PaperPositionGuardian {
-    private const val INITIAL_TARGET_PCT = 5.0
+    private const val INITIAL_TARGET_PCT = 2.0
     private const val INITIAL_STOP_PCT = 2.0
     private const val POSITION_USD = 300.0
     private const val PERSIST_INTERVAL_MS = 250L
