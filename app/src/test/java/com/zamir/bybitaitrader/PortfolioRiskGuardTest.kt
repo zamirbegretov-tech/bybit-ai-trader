@@ -37,10 +37,6 @@ class PortfolioRiskGuardTest {
             DemoOpenPosition("E", 300.0)
         ), proposedNotionalUsd = 300.0)
         assertFalse(PortfolioRiskGuard.evaluate(crowded).approved)
-            DemoOpenPosition("C", 300.0), DemoOpenPosition("D", 300.0),
-            DemoOpenPosition("E", 300.0)
-        ), proposedNotionalUsd = 300.0)
-        assertFalse(PortfolioRiskGuard.evaluate(crowded).approved)
     }
 
     @Test fun rejectsInvalidInputs() {
