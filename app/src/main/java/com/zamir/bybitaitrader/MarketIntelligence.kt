@@ -29,7 +29,6 @@ data class ThirtySecondFlow(
 )
 
 data class MarketIntelligenceSnapshot(
-    val thirtySeconds: ThirtySecondFlow,
     val oneMinute: WindowFlow,
     val fiveMinutes: WindowFlow,
     val fifteenMinutes: WindowFlow,
@@ -38,7 +37,8 @@ data class MarketIntelligenceSnapshot(
     val latestTradeAtMs: Long?,
     val ageMs: Long?,
     val isFresh: Boolean,
-    val isComplete: Boolean
+    val isComplete: Boolean,
+    val thirtySeconds: ThirtySecondFlow = ThirtySecondFlow(0.0, 0.0, 0.0, 0, 0.0)
 )
 
 /**
