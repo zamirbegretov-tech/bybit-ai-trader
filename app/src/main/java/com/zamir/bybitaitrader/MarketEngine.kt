@@ -92,17 +92,31 @@ object MarketEngine {
  BybitPublicStream.updateSymbols(ctx,streamSymbols)
  // Internal multi-timeframe impulse analysis feeds the unified Longs-at-Bottom engine.
  // There is no second paper executor: EarlyReversalEngine owns all entries and exits.
- val impulseCandidates=LongsAtBottomImpulseAnalysis.rank(
-  BybitPublicStream.activeSymbols().mapNotNull{symbol->
-   LongsAtBottomImpulseAnalysis.evaluate(
-    symbol,
-    BybitPublicStream.liveCandleSeries(symbol,now),
-    BybitPublicStream.liveOrderBookMetrics(symbol,now),
-    BybitPublicStream.liveMarketIntelligence(symbol,now),
-    now
-   )
-  }
- )
+ val activeStreamSymbols=BybitPublicStream.activeSymbols()
+ var candleReadyCount=0
+ var bookReadyCount=0
+ var flowReadyCount=0
+ var flow30sReadyCount=0
+ var completeInputCount=0
+ val impulseRaw=activeStreamSymbols.mapNotNull{symbol->
+  val series=BybitPublicStream.liveCandleSeries(symbol,now)
+  val book=BybitPublicStream.liveOrderBookMetrics(symbol,now)
+  val flow=BybitPublicStream.liveMarketIntelligence(symbol,now)
+  if(series!=null) candleReadyCount++
+  if(book!=null) bookReadyCount++
+  if(flow!=null && flow.isFresh && flow.ageMs!=null && flow.ageMs<=ActiveAltcoinUniverse.MAX_FLOW_AGE_MS) flowReadyCount++
+  if(flow!=null && flow.thirtySeconds.tradeCount>=2) flow30sReadyCount++
+  if(series!=null && book!=null && flow!=null) completeInputCount++
+  LongsAtBottomImpulseAnalysis.evaluate(symbol,series,book,flow,now)
+ }
+ val impulseCandidates=LongsAtBottomImpulseAnalysis.rank(impulseRaw)
+ val autoEntryImpulseCount=impulseCandidates.count{LongsAtBottomImpulseAnalysis.isAutoEntryEligible(it)}
+ prefs.edit().putString("longsUdnoPipelineDiagnostics",JSONObject()
+  .put("universe",streamSymbols.size).put("subscribed",activeStreamSymbols.size)
+  .put("candlesReady",candleReadyCount).put("bookReady",bookReadyCount)
+  .put("flowFresh",flowReadyCount).put("flow30sReady",flow30sReadyCount)
+  .put("completeInputs",completeInputCount).put("impulseSignals",impulseCandidates.size)
+  .put("autoEntrySignals",autoEntryImpulseCount).put("updatedAt",now).toString()).apply()
  val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols,impulseCandidates)
  prefs.edit().putInt("longsUdnoImpulseSignalsLastScan",impulseCandidates.size)
   .putLong("longsUdnoImpulseScanAt",now).apply()
@@ -143,6 +157,8 @@ val pool=Executors.newFixedThreadPool(5);val futures=pairs.map{pair->pool.submit
    .putString("hybridReport",hybridReport)
    .apply()
  val entryDiagnostics=JSONObject(prefs.getString("paperAutoEntryDiagnostics","{}") ?: "{}")
- val entryStatus="демо: ${entryDiagnostics.optInt("selectedEntries",0)} новых входов • ${entryDiagnostics.optString("reason","ожидание свежих данных").take(70)}"
- return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов разворота • радар: ${impulseCandidates.size} сигналов • $300/позиция, до 5 • $entryStatus • новостей: $newsCount"}
+ val pipeline=JSONObject(prefs.getString("longsUdnoPipelineDiagnostics","{}") ?: "{}")
+ val entryStatus="демо: ${entryDiagnostics.optInt("selectedEntries",0)} входов • ${entryDiagnostics.optString("reason","ожидание данных").take(60)}"
+ val dataStatus="LIVE свечи ${pipeline.optInt("candlesReady",0)}/${pipeline.optInt("subscribed",0)}, стакан ${pipeline.optInt("bookReady",0)}, поток ${pipeline.optInt("flowFresh",0)}, 30s ${pipeline.optInt("flow30sReady",0)}"
+ return "ТОП-200 USDT-фьючерсов: ${earlyCandidates.size} кандидатов • радар ${impulseCandidates.size} (${autoEntryImpulseCount} на вход) • $dataStatus • $entryStatus • новостей: $newsCount"
 }
