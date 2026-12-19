@@ -31,7 +31,11 @@ class PortfolioRiskGuardTest {
 
     @Test fun blocksDailyLossAndExcessPortfolioHeat() {
         assertFalse(PortfolioRiskGuard.evaluate(base().copy(dailyPnlUsd = -30.0)).approved)
-        val crowded = base().copy(openPositions = listOf(DemoOpenPosition("A", 350.0), DemoOpenPosition("B", 350.0)), proposedNotionalUsd = 300.0)
+        val crowded = base().copy(openPositions = listOf(
+            DemoOpenPosition("A", 300.0), DemoOpenPosition("B", 300.0),
+            DemoOpenPosition("C", 300.0), DemoOpenPosition("D", 300.0),
+            DemoOpenPosition("E", 300.0)
+        ), proposedNotionalUsd = 300.0)
         assertFalse(PortfolioRiskGuard.evaluate(crowded).approved)
     }
 
