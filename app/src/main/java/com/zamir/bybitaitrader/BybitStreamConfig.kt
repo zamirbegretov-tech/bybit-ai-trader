@@ -6,7 +6,7 @@ object BybitStreamConfig {
     const val HEARTBEAT_INTERVAL_MS = 20_000L
     const val MAX_RECONNECT_DELAY_MS = 30_000L
     const val MAX_STREAM_SYMBOLS = 25
-    val DEFAULT_SYMBOLS = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "SUIUSDT")
+    val DEFAULT_SYMBOLS = listOf("SUIUSDT", "WIFUSDT", "1000PEPEUSDT", "1000BONKUSDT", "1000FLOKIUSDT", "1000SHIBUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "TIAUSDT")
     val SYMBOLS: List<String> get() = DEFAULT_SYMBOLS
 
     fun normalizeSymbols(symbols: List<String>): List<String> {

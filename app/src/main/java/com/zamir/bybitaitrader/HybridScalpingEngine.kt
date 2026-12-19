@@ -82,39 +82,21 @@ object HybridScalpingEngine {
             max(highs[i] - lows[i], max(abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])))
         }.takeLast(14).average().coerceAtLeast(price * 0.001)
 
-        val book = MarketEngine.getPublicApiJson(
-            "/v5/market/orderbook?category=linear&symbol=$symbol&limit=50"
-        ).optJSONObject("result") ?: return null
-        val bids = book.optJSONArray("b") ?: JSONArray()
-        val asks = book.optJSONArray("a") ?: JSONArray()
-        if (bids.length() == 0 || asks.length() == 0) return null
-        fun depth(levels: JSONArray): Double {
-            var total = 0.0
-            for (i in 0 until min(10, levels.length())) {
-                val level = levels.optJSONArray(i) ?: continue
-                total += n(level, 1)
-            }
-            return total
-        }
-        val bidDepth = depth(bids); val askDepth = depth(asks)
-        val bestBid = n(bids.optJSONArray(0) ?: JSONArray(), 0)
-        val bestAsk = n(asks.optJSONArray(0) ?: JSONArray(), 0)
-        val mid = (bestBid + bestAsk) / 2.0
-        if (mid <= 0.0 || bidDepth + askDepth <= 0.0) return null
-        val spreadPct = (bestAsk - bestBid) / mid * 100.0
-        val bookImbalance = (bidDepth - askDepth) / (bidDepth + askDepth)
-
-        val trades = rows(MarketEngine.getPublicApiJson(
-            "/v5/market/recent-trade?category=linear&symbol=$symbol&limit=100"
-        ), "list")
-        var buys = 0.0; var sells = 0.0
-        for (i in 0 until trades.length()) {
-            val t = trades.optJSONObject(i) ?: continue
-            val size = t.optString("size").toDoubleOrNull() ?: 0.0
-            if (t.optString("side") == "Buy") buys += size else sells += size
-        }
+        // Entry confirmation must use the live WebSocket book and aggressor flow,
+        // not REST snapshots that may already be stale by the time they are scored.
+        val liveBook = BybitPublicStream.liveOrderBookMetrics(symbol) ?: return null
+        val liveFlow = BybitPublicStream.liveMarketIntelligence(symbol) ?: return null
+        if (!liveFlow.isFresh) return null
+        val bidDepth = liveBook.bidDepth
+        val askDepth = liveBook.askDepth
+        if (bidDepth + askDepth <= 0.0) return null
+        val spreadPct = liveBook.spreadPct
+        val bookImbalance = liveBook.imbalance
+        val selectedFlow = if (liveFlow.oneMinute.tradeCount >= 5) liveFlow.oneMinute else liveFlow.fiveMinutes
+        val buys = selectedFlow.buyVolume
+        val sells = selectedFlow.sellVolume
         val totalTrades = buys + sells
-        if (totalTrades <= 0.0) return null
+        if (selectedFlow.tradeCount < 5 || totalTrades <= 0.0) return null
         val tradeImbalance = (buys - sells) / totalTrades
 
         val oi = rows(MarketEngine.getPublicApiJson(
@@ -178,12 +160,12 @@ object HybridScalpingEngine {
                 spreadPct = spreadPct,
                 rsi = currentRsi,
                 trapPenalty = trapPenalty,
-                marketDataFresh = true
+                marketDataFresh = liveFlow.isFresh && liveBook.updatedAtMs > 0L
             )
         )
         val side = if (gate.approved) proposedSide else "WAIT"
         val score = max(longScore, shortScore)
-        val reason = "5m гибрид • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
+        val reason = "5m гибрид • LIVE WebSocket • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
             "откат $pullbackScore/20 • стакан/сделки $flowScore/25 (дисбаланс ${"%.2f".format(Locale.US, bookImbalance)}/${"%.2f".format(Locale.US, tradeImbalance)}) • " +
             "фильтр ловушек −$trapPenalty • спред ${"%.3f".format(Locale.US, spreadPct)}% • OI ${"%.2f".format(Locale.US, oiChangePct)}% • funding ${"%.5f".format(Locale.US, funding)} • ${gate.reason}"
         HybridDecision(symbol, price, side, score, currentRsi, atr, closes,

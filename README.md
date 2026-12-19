@@ -17,8 +17,23 @@
 - External services are restricted to free public endpoints/RSS. No paid news or LLM subscription is used. A real LLM is not connected because a permanently free, reliable inference service cannot be assumed.
 - Demo mode runs autonomously when the app scan executes; Android WorkManager is not a guaranteed 24/7 scheduler. Keep the app available and network-connected for more frequent scans.
 
-## Not implemented yet
-- Full market microstructure suite (live order-book imbalance, recent trade flow, funding, open interest, long/short ratio and liquidation stream) is not yet integrated. These are available through Bybit public V5 endpoints and should be added with rate-limit-aware sampling.
+## Adaptive Multi-Layer Profit Guardian (0.10.23)
+
+- Paper-only, open-ended profit management: no fixed take-profit closes the position.
+- Initial protective stop remains at -2% until the best observed gain reaches +1.5%.
+- After activation, the stop locks at least +0.10% and can only move upward.
+- The trailing distance uses confirmed 1-minute ATR (14 true ranges) and a confirmed recent swing low when fresh, gap-free candle data is available.
+- Baseline ATR distance is 2.0x; it tightens to 1.65x when fresh 1-minute sell flow and negative order-book imbalance agree, and to 1.35x when 5-minute sell flow confirms as well.
+- Missing or stale market data never creates a false flow signal; the minimum locked-profit floor remains, and the UI reports why the guardian is operating conservatively.
+- The scanner fallback and tick-driven WebSocket guardian share the same exit policy. No exchange orders are submitted.
+- These parameters are experimental defaults, not a proven profitable strategy; compare on out-of-sample paper results including fees and slippage before any real-money use.
+
+## Partially implemented / pending validation
+- Bybit V5 public linear WebSocket is integrated for tickers, public trades, order-book depth 50, liquidation events, and 1m/5m klines. The scanner evaluates up to 200 altcoins, while the live stream subscribes to up to 25 symbols at a time and prioritizes open paper positions.
+- Live order-book metrics include best bid/ask, spread, depth imbalance and microprice. Public-trade intelligence calculates rolling 1m/5m/15m CVD, buy/sell volume, VWAP and an approximate volume-profile POC. Order-book snapshots are bootstrapped/recovered through the public REST endpoint; stale books are rejected.
+- Hybrid entry scoring consumes fresh WebSocket book and aggressor-trade data. It fails closed when the book is older than its freshness window, trade flow is stale, or too few trades are available. Open interest and funding remain contextual REST inputs.
+- WebSocket reconnect uses exponential backoff with jitter, a 20-second ping interval, and a 45-second no-message watchdog. Position Guardian consumes fresh ticker/trade callbacks directly, so it does not wait for the next five-minute scan.
+- Android foreground service keeps the stream active when allowed by the OS. This is not guaranteed 24/7: Android may stop or defer background work, and Android 15 applies a daily time limit to data-sync foreground services. WorkManager is a fallback, not a continuous-stream replacement.
 - TradingView chart integration is not yet present. The free Lightweight Charts library can render our own Bybit feed; TradingView widgets do not expose an API for extracting TradingView indicator values or private account data. The proprietary Advanced Charts library is not generally licensed for personal hobby use.
 - No real AI/LLM model is connected. Real AI analysis needs a model endpoint and a secured backend; putting a provider secret directly in an APK is unsafe.
 - No live Bybit master-trader leaderboard/copy-trade feed is connected. Bybit's public V5 market API documents market data, but the leaderboard/open-position data needs a verified supported source. Third-party leaderboard aggregators may require their own API key and usage limits. Do not treat leaderboard ROI alone as proof of skill.
@@ -26,6 +41,16 @@
 - No guaranteed 24/7 execution. Android may defer background jobs; continuous operation needs a secured server process.
 
 «ЛонгиУДНО» limitation: a negative funding rate or falling open interest is only contextual evidence; public data cannot establish that all long positions were liquidated or identify the exact market-wide liquidation wall. The +10/+30/+50 levels are arithmetic scenarios from the current quote, not probability forecasts or promised returns.
+
+## 0.10.22 — read-only reversal flow evidence
+- The «Лонги у дна» candidate cards now show an independent LIVE Order Flow evidence score (0–25) when fresh WebSocket data is available.
+- The evidence layer checks aggressor-buy/sell balance over 1m/5m, price versus 5m/15m VWAP, order-book imbalance, and spread freshness.
+- Missing or stale book/trade data is explicitly marked as incomplete; it is never filled with guessed values.
+- This is an observation/ranking aid only. It does not change the existing phase classification, auto-demo entry rules, risk limits, or position exits.
+
+## Live Order Flow and paper-position protection (0.10.21 branch)
+- The Guardian is paper-only and never submits exchange orders. Before trailing activation it uses TP +5% and SL −2%. At a +5% peak it moves the protected floor to +4% and the next target guide to +7%; each additional +1 percentage point in peak gain raises the protected floor by +1 point and the target guide by +2 points. The floor never moves down.
+- The stream is market-data input, not a promise of uninterrupted execution. A device-level test with Android logs and network interruptions is still required before treating reconnection and position protection as production-reliable.
 
 ## Important limitations
 This is a demo research prototype, not proof of profitability. RSS keyword scoring can misread context. The backtest is simplified and can be optimistic: it does not fully model spread, funding, variable fees, liquidation, order-book depth, intrabar stop/target ordering or realistic fills. Historical strategy ranking can overfit and must be validated out-of-sample before being trusted. All trading stays virtual.
@@ -50,3 +75,9 @@ This is a demo research prototype, not proof of profitability. RSS keyword scori
 - В открытом интерфейсе экран перечитывает сохранённые результаты, не запуская второй параллельный полный скан.
 - Android может ограничить или остановить фоновые задачи; непрерывность 24/7 не гарантируется.
 - Режим остаётся signal-only: никаких демо-сделок и реальных ордеров.
+
+
+## 0.10.18 — аналитический интерфейс
+- Карточки «Лонги у дна»: цена, изменение за 24 часа, RSI, относительный объём и сила подтверждения.
+- Графики: сетка, градиентная область, маркер последней цены и линии уровней входа/стопа/цели.
+- Все показатели отображаются только из доступных рыночных снимков; отсутствующие данные не подменяются вымышленными.
