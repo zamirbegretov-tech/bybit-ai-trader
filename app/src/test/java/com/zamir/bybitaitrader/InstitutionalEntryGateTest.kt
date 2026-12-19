@@ -37,8 +37,24 @@ class InstitutionalEntryGateTest {
         assertFalse(InstitutionalEntryGate.evaluate(valid().copy(marketDataFresh = false)).approved)
     }
 
-    @Test fun rejectsMissingPullbackAndNeutralDirection() {
-        assertFalse(InstitutionalEntryGate.evaluate(valid().copy(pullbackConfirmed = false)).approved)
+    @Test fun acceptsVolumeConfirmedBreakoutWithoutWaitingForPullback() {
+        val breakout = valid().copy(pullbackConfirmed = false, breakoutConfirmed = true)
+        assertTrue(InstitutionalEntryGate.evaluate(breakout).approved)
+    }
+
+    @Test fun rejectsSetupWithoutPullbackOrBreakout() {
+        assertFalse(InstitutionalEntryGate.evaluate(
+            valid().copy(pullbackConfirmed = false, breakoutConfirmed = false)
+        ).approved)
         assertFalse(InstitutionalEntryGate.evaluate(valid("WAIT")).approved)
+    }
+
+    @Test fun breakoutAllowsMomentumRsiButStillRejectsOverextendedEntry() {
+        assertTrue(InstitutionalEntryGate.evaluate(
+            valid().copy(pullbackConfirmed = false, breakoutConfirmed = true, rsi = 72.0)
+        ).approved)
+        assertFalse(InstitutionalEntryGate.evaluate(
+            valid().copy(pullbackConfirmed = false, breakoutConfirmed = true, rsi = 78.0)
+        ).approved)
     }
 }

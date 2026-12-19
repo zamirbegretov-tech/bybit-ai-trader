@@ -957,7 +957,7 @@ class MainActivity : Activity() {
         section("Последние сигналы")
         card("СИГНАЛЫ И ВОЗМОЖНОСТИ", signals, bybitGold)
         card("AI MARKET INTELLIGENCE", bodyText("Система анализирует до 200 активных альткоинов, отслеживает фазы разворота и показывает подтверждение сигнала. Все позиции виртуальные; реальные биржевые ордера отключены."), bybitGold)
-        card("РИСК-КОНТРОЛЬ", bodyText("Для «Лонги у дна»: Take Profit 5% • Stop Loss 2% • позиция $300 • максимум 3 позиции. Входы только после подтверждения разворота; все сделки виртуальные."))
+        card("РИСК-КОНТРОЛЬ", bodyText("Для «Лонги у дна»: Адаптивное сопровождение прибыли • начальный Stop Loss 6% • позиция $300 • максимум 3 позиции. Входы только после подтверждения разворота; все сделки виртуальные."))
     }
 
     private fun showMarket() {
@@ -1178,13 +1178,13 @@ class MainActivity : Activity() {
         section("ЛОНГИ У ДНА", "Поиск разворота до импульса • автоматические виртуальные LONG-входы")
         card("ПЛАН ПОЗИЦИИ", bodyText(
             "Демо-капитал: $3 000 • одна позиция: $300 • максимум 3 позиции (до $900 общей экспозиции).\n" +
-            "До +5%: TP +5% и начальный SL −2%. При достижении +5% позиция не закрывается: защитный SL поднимается до +4%, TP становится ориентиром +7%.\n" +
-            "Каждый следующий +1 п.п. пикового роста поднимает SL на +1 п.п. и TP-ориентир на +2 п.п. Уровни только подтягиваются вверх.\n" +
-            "Позиция закрывается виртуально при касании защитного SL. Контроль идёт по свежим WebSocket-ценам, а не только по очередному сканированию."
+            "Начальный защитный SL: −6%. При достижении +1,5% включается адаптивная защита прибыли: стоп фиксирует минимум +0,10% и подтягивается по ATR и локальной структуре при наличии свежих данных.\n" +
+            "Фиксированный Take Profit не закрывает позицию: прибыль сопровождается динамически, а виртуальный выход происходит по защитному стопу.\n" +
+            "Контроль идёт по свежим WebSocket-ценам, а не только по очередному сканированию."
         ), blue)
         val early = try { org.json.JSONArray(getSharedPreferences("paper", 0).getString("earlyReversalCandidates", "[]")) } catch (_: Exception) { org.json.JSONArray() }
         section("РАННИЙ РАЗВОРОТ • АВТОДЕМО")
-        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — разворот подтверждается: виртуальный вход $300. Этап 3 — сильный сигнал: дополнительное подтверждение. До 3 одновременных LONG-позиций."), green)
+        card("ПРАВИЛО ВХОДА", bodyText("Этап 1 — наблюдаем. Этап 2 — свечной разворот подтверждается. Демо-вход $300 разрешается только при согласии свежего Order Flow, Alternative Data и фильтра ликвидности. Если подтверждения расходятся — WAIT. До 3 одновременных LONG-позиций."), green)
         if (early.length() == 0) card("ОЖИДАЕМ ДАННЫЕ", bodyText("Кандидаты появятся после сканирования 200 активных альткоинов Bybit."))
         for (phase in 3 downTo 1) {
             val matches = (0 until early.length()).mapNotNull { early.optJSONObject(it) }.filter { it.optInt("phase") == phase }
@@ -1199,8 +1199,11 @@ class MainActivity : Activity() {
                     "\nLIVE Order Flow: " + item.optInt("flowEvidenceScore") + "/25 • " +
                     (if (item.optBoolean("flowEvidenceComplete")) "полные данные" else "данные неполные") +
                     "\n" + item.optString("flowEvidenceReason", "LIVE Order Flow ещё не собран для этой монеты.") +
-                    if (phase >= 2) "\nДемо-вход: $300, только виртуально." else "\nВхода нет: ждём подтверждение."
-                card(title, bodyText(detail), if (phase >= 2) green else muted)
+                    "\nALTERNATIVE DATA: " + item.optInt("alternativeDataScore") + "/100 • " +
+                    item.optString("alternativeDataPhase", "ДАННЫХ НЕДОСТАТОЧНО") +
+                    "\n" + item.optString("alternativeDataReason", "Альтернативные данные ещё не собраны.") +
+                    if (item.optBoolean("entryQualityApproved")) "\nДемо-вход разрешён: $300, только виртуально." else "\nАвтовход заблокирован: " + item.optString("entryQualityReason", "ожидаем подтверждение данных.")
+                card(title, bodyText(detail), if (item.optBoolean("entryQualityApproved")) green else muted)
             }
         }
         content.addView(action("↻  СКАНИРОВАТЬ BINANCE + BYBIT") { refreshGudina() })
