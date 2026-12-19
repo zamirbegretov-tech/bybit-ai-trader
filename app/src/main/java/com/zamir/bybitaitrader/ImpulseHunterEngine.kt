@@ -163,7 +163,7 @@ object ImpulseHunterEngine {
         prefs.edit().putString("positions", positions.toString()).putString("history", history.toString())
             .putLong("impulseLastAutoEntryAt", nowMs)
             .putInt("impulseAutoEntriesTotal", prefs.getInt("impulseAutoEntriesTotal", 0) + opened)
-            .putString("impulseAutoEntryStatus", if (opened > 0) "Автоматически открыто демо-позиций: $$opened"
+            .putString("impulseAutoEntryStatus", if (opened > 0) "Автоматически открыто демо-позиций: ${opened}"
                 else if (positions.length() >= MAX_OPEN_POSITIONS) "Ожидание свободного слота • лимит 5 демо-позиций"
                 else "Ожидание подтверждённого запуска стадии 3").apply()
         opened
