@@ -116,6 +116,12 @@ object BybitPublicStream {
 
     fun isConnected(): Boolean = running.get() && connected
 
+    fun readySymbolsCount(nowMs: Long = System.currentTimeMillis()): Int =
+        activeSymbols.count { symbol ->
+            liveOrderBookMetrics(symbol, nowMs) != null &&
+                liveMarketIntelligence(symbol, nowMs) != null
+        }
+
     private fun sendTopicOperation(webSocket: WebSocket, operation: String, topics: List<String>): Boolean {
         var chunk = mutableListOf<String>()
         fun flush(): Boolean {
