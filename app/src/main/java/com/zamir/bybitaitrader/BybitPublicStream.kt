@@ -26,9 +26,10 @@ object BybitPublicStream {
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
-    private val candleSeedExecutor = Executors.newFixedThreadPool(6)
+    private val candleSeedExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val candleSeedRetries = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val recoveryGeneration = AtomicLong(0L)
     private val lastMessageAt = AtomicLong(0L)
     private val reconnectPending = AtomicBoolean(false)
@@ -164,6 +165,7 @@ object BybitPublicStream {
         val key = "$symbol:1"
         if (!candleSeedInFlight.add(key)) return
         candleSeedExecutor.execute {
+            var seedFailed = false
             try {
                 val now = System.currentTimeMillis()
                 val response = MarketEngine.getPublicApiJson(
@@ -190,9 +192,20 @@ object BybitPublicStream {
                     store.upsert(candle, now)
                 }
             } catch (error: Exception) {
+                seedFailed = true
                 Log.w(TAG, "Не удалось загрузить начальную историю 1m для $symbol", error)
             } finally {
                 candleSeedInFlight.remove(key)
+                if (seedFailed && running.get() && activeSymbols.contains(symbol)) {
+                    val retries = candleSeedRetries.getOrPut(key) { java.util.concurrent.atomic.AtomicInteger(0) }
+                    if (retries.incrementAndGet() <= 3) {
+                        scheduler.schedule({ seedOneMinuteHistory(symbol) }, 10L, TimeUnit.SECONDS)
+                    } else {
+                        setStatus("Не удалось прогреть 1m историю $symbol после 3 попыток")
+                    }
+                } else {
+                    candleSeedRetries.remove(key)
+                }
             }
         }
     }
