@@ -1075,7 +1075,10 @@ class MainActivity : Activity() {
             val pct = if (entry > 0.0 && mark > 0.0) (mark / entry - 1.0) * 100.0 * sign else 0.0
             val pnl = nominal * pct / 100.0
             val color = if (pnl >= 0.0) green else red
-            val updated = p.optLong("markUpdatedAt", 0L)
+            val ticker = try {
+                org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}").optJSONObject(symbol)
+            } catch (_: Exception) { null }
+            val updated = maxOf(p.optLong("markUpdatedAt", 0L), ticker?.optLong("_receivedAt", 0L) ?: 0L)
             val age = if (updated > 0L) System.currentTimeMillis() - updated else Long.MAX_VALUE
             val freshness = if (age in 0..15_000L) "LIVE • " + age / 1000 + "с"
                 else if (age in 15_001L..60_000L) "ЗАДЕРЖКА • " + age / 1000 + "с" else "НЕТ СВЕЖЕЙ ЦЕНЫ"
@@ -1110,7 +1113,10 @@ class MainActivity : Activity() {
         val pct = if (entry > 0.0 && mark > 0.0) (mark / entry - 1.0) * 100.0 * sign else 0.0
         val pnl = nominal * pct / 100.0
         val tint = if (pnl >= 0.0) green else red
-        val updated = p.optLong("markUpdatedAt", 0L)
+        val ticker = try {
+            org.json.JSONObject(prefs.getString("liveMarketTickers", "{}") ?: "{}").optJSONObject(symbol)
+        } catch (_: Exception) { null }
+        val updated = maxOf(p.optLong("markUpdatedAt", 0L), ticker?.optLong("_receivedAt", 0L) ?: 0L)
         val age = if (updated > 0L) System.currentTimeMillis() - updated else Long.MAX_VALUE
         val freshness = if (age in 0..15_000L) "LIVE • WebSocket • " + age / 1000 + " сек. назад"
             else if (age in 15_001L..60_000L) "ЗАДЕРЖКА • " + age / 1000 + " сек. назад"
