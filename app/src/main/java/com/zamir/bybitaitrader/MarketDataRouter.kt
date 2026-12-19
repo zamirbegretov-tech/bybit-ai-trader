@@ -30,15 +30,24 @@ object MarketDataRouter {
         BinancePublicStream.activeSymbols() else BybitPublicStream.activeSymbols()
 
     fun liveOrderBookMetrics(symbol: String, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? =
-        if (currentExchange() == "BINANCE") BinancePublicStream.liveOrderBookMetrics(symbol, nowMs)
-        else BybitPublicStream.liveOrderBookMetrics(symbol, nowMs)
+        liveOrderBookMetricsFor(currentExchange(), symbol, nowMs)
 
     fun liveMarketIntelligence(symbol: String, nowMs: Long = System.currentTimeMillis()): MarketIntelligenceSnapshot? =
-        if (currentExchange() == "BINANCE") BinancePublicStream.liveMarketIntelligence(symbol, nowMs)
-        else BybitPublicStream.liveMarketIntelligence(symbol, nowMs)
+        liveMarketIntelligenceFor(currentExchange(), symbol, nowMs)
 
     fun liveCandleSeries(symbol: String, nowMs: Long = System.currentTimeMillis()): CandleSeriesSnapshot? =
-        if (currentExchange() == "BINANCE") BinancePublicStream.liveCandleSeries(symbol, nowMs)
+        liveCandleSeriesFor(currentExchange(), symbol, nowMs)
+
+    fun liveOrderBookMetricsFor(exchange: String, symbol: String, nowMs: Long = System.currentTimeMillis()): OrderBookMetrics? =
+        if (exchange == "BINANCE") BinancePublicStream.liveOrderBookMetrics(symbol, nowMs)
+        else BybitPublicStream.liveOrderBookMetrics(symbol, nowMs)
+
+    fun liveMarketIntelligenceFor(exchange: String, symbol: String, nowMs: Long = System.currentTimeMillis()): MarketIntelligenceSnapshot? =
+        if (exchange == "BINANCE") BinancePublicStream.liveMarketIntelligence(symbol, nowMs)
+        else BybitPublicStream.liveMarketIntelligence(symbol, nowMs)
+
+    fun liveCandleSeriesFor(exchange: String, symbol: String, nowMs: Long = System.currentTimeMillis()): CandleSeriesSnapshot? =
+        if (exchange == "BINANCE") BinancePublicStream.liveCandleSeries(symbol, nowMs)
         else BybitPublicStream.liveCandleSeries(symbol, nowMs)
 
     fun stop() {
