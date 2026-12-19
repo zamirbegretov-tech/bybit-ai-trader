@@ -19,8 +19,18 @@ object BybitStreamConfig {
         return normalized.ifEmpty { DEFAULT_SYMBOLS }
     }
 
-    fun topics(symbols: List<String>): List<String> = normalizeSymbols(symbols).flatMap { symbol ->
-        listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "kline.1.$symbol")
+    fun topics(symbols: List<String>, liquidationSymbols: List<String> = emptyList()): List<String> {
+        val normalized = normalizeSymbols(symbols)
+        val core = normalized.flatMap { symbol ->
+            listOf("tickers.$symbol", "publicTrade.$symbol", "orderbook.50.$symbol", "kline.1.$symbol")
+        }
+        val liquidation = liquidationSymbols.asSequence()
+            .map { it.trim().uppercase() }
+            .filter { normalized.contains(it) }
+            .distinct()
+            .map { "allLiquidation.$it" }
+            .toList()
+        return core + liquidation
     }
 
     fun liquidatedPositionSide(exchangeSide: String): String? = when (exchangeSide) {
