@@ -51,14 +51,18 @@ class ArbitrageEngine(
             val symbol = item.optString("symbol")
             if (symbol.endsWith("USDT")) bybitTurnover[symbol] = item.optString("turnover24h").toDoubleOrNull() ?: 0.0
         }
-        val okxTickers = fetchJson(OKX + "/api/v5/market/tickers?instType=SPOT").getJSONArray("data")
         val okxTurnover = HashMap<String, Double>()
-        for (i in 0 until okxTickers.length()) {
-            val item = okxTickers.getJSONObject(i)
-            val instrument = item.optString("instId")
-            if (instrument.endsWith("-USDT")) {
-                val symbol = instrument.replace("-", "")
-                okxTurnover[symbol] = item.optString("volCcy24h").toDoubleOrNull() ?: 0.0
+        val okxTickers = runCatching {
+            fetchJson(OKX + "/api/v5/market/tickers?instType=SPOT").getJSONArray("data")
+        }.getOrNull()
+        if (okxTickers != null) {
+            for (i in 0 until okxTickers.length()) {
+                val item = okxTickers.getJSONObject(i)
+                val instrument = item.optString("instId")
+                if (instrument.endsWith("-USDT")) {
+                    val symbol = instrument.replace("-", "")
+                    okxTurnover[symbol] = item.optString("volCcy24h").toDoubleOrNull() ?: 0.0
+                }
             }
         }
         val universe = ArrayList<Pair<String, Double>>()
@@ -69,18 +73,18 @@ class ArbitrageEngine(
             val binanceVolume = item.optString("quoteVolume").toDoubleOrNull() ?: 0.0
             val bybitVolume = bybitTurnover[symbol] ?: 0.0
             val okxVolume = okxTurnover[symbol] ?: 0.0
-            if (binanceVolume >= 2_000_000.0 && bybitVolume >= 2_000_000.0 && okxVolume >= 2_000_000.0) {
-                universe.add(symbol to min(binanceVolume, min(bybitVolume, okxVolume)))
-            }
+            val eligibleVolumes = listOf(binanceVolume, bybitVolume, okxVolume).filter { it >= 2_000_000.0 }
+            if (eligibleVolumes.size >= 2) universe.add(symbol to eligibleVolumes.minOrNull()!!) 
         }
         val results = ArrayList<ArbitrageSignal>()
         for ((symbol, _) in universe.sortedByDescending { it.second }.take(MAX_SYMBOLS)) {
             try {
-                val books = listOf(
-                    "BINANCE" to fetchBinanceBook(symbol),
-                    "BYBIT" to fetchBybitBook(symbol),
-                    "OKX" to fetchOkxBook(symbol)
+                val books = listOfNotNull(
+                    runCatching { "BINANCE" to fetchBinanceBook(symbol) }.getOrNull(),
+                    runCatching { "BYBIT" to fetchBybitBook(symbol) }.getOrNull(),
+                    runCatching { "OKX" to fetchOkxBook(symbol) }.getOrNull()
                 )
+                if (books.size < 2) continue
                 val now = System.currentTimeMillis()
                 val age = books.maxOf { now - it.second.receivedAtMs }
                 if (age !in 0..maximumBookAgeMs) continue
