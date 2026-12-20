@@ -22,16 +22,20 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val engine = ArbitrageEngine()
     private lateinit var status: TextView
+    private lateinit var paperStats: TextView
     private lateinit var results: LinearLayout
     private lateinit var toggle: Button
+    private lateinit var portfolio: PaperPortfolio
     private var running = false
     private var scanJob: ScheduledFuture<*>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        portfolio = PaperPortfolio(this)
         window.statusBarColor = Color.rgb(10, 15, 25)
         window.navigationBarColor = Color.rgb(10, 15, 25)
         setContentView(buildUi())
+        updatePaperStats()
         showEmpty()
     }
 
@@ -51,7 +55,7 @@ class MainActivity : Activity() {
             text = "BINANCE  ↔  BYBIT     •     SPOT RADAR"
             textSize = 11f
             setTextColor(Color.rgb(130, 155, 185))
-            setPadding(0, 5, 0, 16)
+            setPadding(0, 5, 0, 14)
         })
         root.addView(TextView(this).apply {
             text = "PAPER MODE  •  РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ"
@@ -60,6 +64,13 @@ class MainActivity : Activity() {
             setPadding(14, 14, 14, 14)
             setBackgroundColor(Color.rgb(20, 42, 43))
         })
+        paperStats = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(Color.rgb(20, 31, 48))
+        }
+        root.addView(paperStats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
         status = TextView(this).apply {
             text = "Сканер остановлен"
             textSize = 12f
@@ -93,9 +104,12 @@ class MainActivity : Activity() {
         scanJob = worker.scheduleWithFixedDelay({
             try {
                 val found = engine.scan()
+                val executed = found.mapNotNull { portfolio.tryExecute(it) }
                 main.post {
                     val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    status.text = "Обновлено: " + time + "  •  Найдено связок: " + found.size
+                    status.text = "Обновлено: " + time + "  •  Связок: " + found.size +
+                        "  •  Демо-сделок в цикле: " + executed.size
+                    updatePaperStats()
                     renderSignals(found)
                 }
             } catch (e: Exception) {
@@ -115,7 +129,7 @@ class MainActivity : Activity() {
     private fun showEmpty() {
         results.removeAllViews()
         results.addView(TextView(this).apply {
-            text = "Запусти радар. Он проверяет общие ликвидные USDT-пары двух бирж и показывает только те направления, где расчёт остаётся положительным после комиссии и прохода по глубине стакана. Отсутствующие или устаревшие данные отбрасываются."
+            text = "Запусти радар. Он проверяет общие ликвидные USDT-пары двух бирж и показывает только направления, где расчёт остаётся положительным после комиссии и прохода по глубине стакана. Затем движок пытается выполнить обе ноги в локальном демо-портфеле."
             textSize = 13f
             setTextColor(Color.rgb(150, 165, 185))
             setPadding(12, 20, 12, 20)
@@ -126,6 +140,7 @@ class MainActivity : Activity() {
         results.removeAllViews()
         if (signals.isEmpty()) {
             showEmpty()
+            appendTradeHistory()
             return
         }
         signals.take(30).forEach { signal ->
@@ -160,6 +175,48 @@ class MainActivity : Activity() {
             })
             results.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 9 })
         }
+        appendTradeHistory()
+    }
+
+    private fun appendTradeHistory() {
+        val snapshot = portfolio.snapshot()
+        results.addView(TextView(this).apply {
+            text = "ПОСЛЕДНИЕ ДЕМО-СДЕЛКИ"
+            textSize = 11f
+            setTextColor(Color.rgb(130, 155, 185))
+            setPadding(0, 16, 0, 8)
+        })
+        if (snapshot.recentTrades.isEmpty()) {
+            results.addView(TextView(this).apply {
+                text = "Пока нет исполненных парных демо-сделок."
+                textSize = 12f
+                setTextColor(Color.rgb(145, 165, 190))
+                setPadding(0, 6, 0, 12)
+            })
+        } else {
+            snapshot.recentTrades.forEach { trade ->
+                val sign = if (trade.netPnlUsd >= 0.0) "+" else ""
+                results.addView(TextView(this).apply {
+                    text = trade.symbol + "  " + trade.buyExchange + " → " + trade.sellExchange +
+                        "\n" + sign + "$" + String.format(Locale.US, "%.4f", trade.netPnlUsd) +
+                        " net  •  " + String.format(Locale.US, "%.3f", trade.netEdgePct) + "%"
+                    textSize = 12f
+                    setTextColor(if (trade.netPnlUsd >= 0.0) Color.rgb(85, 220, 160) else Color.rgb(245, 120, 120))
+                    setPadding(12, 9, 12, 9)
+                    setBackgroundColor(Color.rgb(17, 26, 40))
+                })
+            }
+        }
+    }
+
+    private fun updatePaperStats() {
+        val s = portfolio.snapshot()
+        val pnlSign = if (s.realizedPnlUsd >= 0.0) "+" else ""
+        paperStats.text = "ДЕМО-ЭКВИТИ  $" + String.format(Locale.US, "%.2f", s.equityUsd) +
+            "   •   REALIZED " + pnlSign + "$" + String.format(Locale.US, "%.2f", s.realizedPnlUsd) +
+            "\nСделок сегодня: " + s.tradesToday + " / 20   •   USDT: Binance $" +
+            String.format(Locale.US, "%.2f", s.quoteBinance) + " / Bybit $" +
+            String.format(Locale.US, "%.2f", s.quoteBybit)
     }
 
     override fun onDestroy() {
