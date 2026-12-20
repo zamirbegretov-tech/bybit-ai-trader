@@ -345,7 +345,7 @@ class MainActivity : Activity() {
             "Вход: " + "%.8f".format(Locale.US, entry) +
             (if (closed) "\nВыход: " + "%.8f".format(Locale.US, exit) else "\nВыход: ещё не выполнен") +
             "\nСтоп-лосс: " + "%.8f".format(Locale.US, trade.optDouble("sl")) +
-            "\nТейк-профит: " + "%.8f".format(Locale.US, trade.optDouble("tp"))
+            "\n" + (if (trade.optString("takeProfitMode") == "DYNAMIC_IMPULSE_TRAIL") "Активация трейлинга (+2,5%): " else "Тейк-профит: ") + "%.8f".format(Locale.US, trade.optDouble("tp"))
         ))
         card("ПОЧЕМУ АЛГОРИТМ ВОШЁЛ", bodyText(trade.optString("reason", "Для старой записи подробная причина не сохранялась.")))
         card("ТЕХНИЧЕСКИЕ ПОКАЗАТЕЛИ", bodyText(
@@ -1089,7 +1089,7 @@ class MainActivity : Activity() {
                 "$" + "%.2f".format(Locale.US, kotlin.math.abs(pnl)) + " (" + "%+.2f%%".format(Locale.US, pct) + ")" +
                 "\nЦена входа: " + "%.8g".format(Locale.US, entry) + "  •  Маркировка: " + "%.8g".format(Locale.US, mark) +
                 "\nРазмер: $" + "%.2f".format(Locale.US, nominal) + "  •  Количество: " + "%.6f".format(Locale.US, qty) +
-                "\nTP: " + "%.8g".format(Locale.US, p.optDouble("tp")) + "  •  SL: " + "%.8g".format(Locale.US, p.optDouble("sl")) +
+                "\n" + (if (p.optString("takeProfitMode") == "DYNAMIC_IMPULSE_TRAIL") "Трейлинг от +2,5%" else "TP: " + "%.8g".format(Locale.US, p.optDouble("tp"))) + "  •  SL: " + "%.8g".format(Locale.US, p.optDouble("sl")) +
                 "\nЗащитник: " + trail + "  •  " + freshness + "\nНажми, чтобы открыть подробности  ›"
             clickableCard(title, detail, color) { showPositionDetail(org.json.JSONObject(p.toString())) }
         }
@@ -1160,7 +1160,7 @@ class MainActivity : Activity() {
             "\nПоследнее обновление цены: " + freshness
         ))
         card("ЗАЩИТА TP / SL", bodyText(
-            "Take Profit / ориентир: " + "%.8g".format(Locale.US, p.optDouble("tp")) + " USDT" +
+            (if (p.optString("takeProfitMode") == "DYNAMIC_IMPULSE_TRAIL") "Активация динамического трейлинга: +2,5%" else "Take Profit / ориентир: " + "%.8g".format(Locale.US, p.optDouble("tp")) + " USDT") +
             "\nЗащитный Stop Loss: " + "%.8g".format(Locale.US, p.optDouble("sl")) + " USDT" +
             "\nПиковая прибыль: " + "%+.2f".format(Locale.US, p.optDouble("peakGainPct")) + "%" +
             "\nЗащита прибыли: " + (if (p.optBoolean("trailingActive", false))
