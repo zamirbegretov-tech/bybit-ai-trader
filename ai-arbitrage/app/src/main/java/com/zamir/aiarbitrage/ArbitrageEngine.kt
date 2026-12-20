@@ -37,11 +37,8 @@ class ArbitrageEngine(
     }
 
     fun scan(): List<ArbitrageSignal> {
-        val binanceTickers = fetchJson(BINANCE + "/api/v3/ticker/24hr").getJSONArray("unused")
-        return scanFromTickers(binanceTickers)
+        return scanFromPublicMarkets()
     }
-
-    private fun scanFromTickers(ignored: JSONArray): List<ArbitrageSignal> = emptyList()
 
     private fun scanFromPublicMarkets(): List<ArbitrageSignal> {
         val binanceTickers = fetchArray(BINANCE + "/api/v3/ticker/24hr")
