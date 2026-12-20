@@ -5,12 +5,17 @@ import kotlin.math.max
 import kotlin.math.floor
 
 /**
- * Paper-only adaptive trailing policy. No fixed profit target.
- * The stop is monotonic: once raised, it can never be lowered.
+ * Paper-only momentum trailing policy.
+ * At +2.5% peak gain, lock +2.0%. Thereafter the stop follows every new
+ * market-tick high with a 0.5 percentage-point gap. Confirmed sell pressure
+ * plus a negative order book tightens that gap to 0.25 points.
+ * The stop is monotonic and is never lowered.
  */
 object AdaptiveProfitPolicy {
-    const val ACTIVATION_GAIN_PCT = 2.0
-    private const val MIN_LOCKED_GAIN_PCT = 1.0
+    const val ACTIVATION_GAIN_PCT = 2.5
+    private const val INITIAL_LOCKED_GAIN_PCT = 2.0
+    private const val NORMAL_TRAIL_GAP_PCT = 0.5
+    private const val WEAK_FLOW_TRAIL_GAP_PCT = 0.25
 
     data class Decision(
         val active: Boolean,
@@ -40,10 +45,10 @@ object AdaptiveProfitPolicy {
         val initialStop = entryPrice * 0.98
         val peakGainPct = (peakPrice / entryPrice - 1.0) * 100.0
         val previous = previousStopPrice?.takeIf { it.isFinite() && it > 0.0 }
-        if (peakGainPct < ACTIVATION_GAIN_PCT) {
+        if (peakGainPct + 1e-9 < ACTIVATION_GAIN_PCT) {
             val stop = max(initialStop, previous ?: initialStop)
             return Decision(false, stop, (stop / entryPrice - 1.0) * 100.0,
-                null, 2.0, false, "Начальная защита −2%; трейлинг включится после +2%", 0)
+                null, 2.0, false, "Начальная защита −2%; динамический трейлинг включится после +2,5%", 0)
         }
 
         val validFlow = flow?.takeIf {
@@ -61,6 +66,7 @@ object AdaptiveProfitPolicy {
         val negativeBook = validBook != null && validBook.imbalance <= -0.10
         val flowWeak = oneMinuteSell && negativeBook
         val flowStronglyWeak = flowWeak && fiveMinuteSell
+        val trailGapPct = if (flowWeak) WEAK_FLOW_TRAIL_GAP_PCT else NORMAL_TRAIL_GAP_PCT
         val multiplier = when {
             flowStronglyWeak -> 1.35
             flowWeak -> 1.65
@@ -72,18 +78,18 @@ object AdaptiveProfitPolicy {
             .orEmpty()
         val atr = calculateAtr(confirmed)
         val atrPct = atr?.let { it / peakPrice * 100.0 }
-        // Exact one-percentage-point trailing gap from the best observed gain.
-        // ATR and order-flow remain diagnostics only; they cannot tighten this user-defined gap.
-        val lockedFloorPct = (peakGainPct - MIN_LOCKED_GAIN_PCT).coerceAtLeast(MIN_LOCKED_GAIN_PCT)
+
+        // +2.5% activates +2.0% protection. Every new high tick moves the
+        // floor up immediately; sell pressure tightens the gap, never loosens it.
+        val lockedFloorPct = max(INITIAL_LOCKED_GAIN_PCT, peakGainPct - trailGapPct)
         val candidate = entryPrice * (1.0 + lockedFloorPct / 100.0)
-        // Monotonic stop: never lower it, even if a later tick arrives after a pullback.
         val stop = max(previous ?: 0.0, candidate)
         val stopGain = (stop / entryPrice - 1.0) * 100.0
         val step = floor((peakGainPct - ACTIVATION_GAIN_PCT + 1e-9).coerceAtLeast(0.0)).toInt()
         val reason = when {
-            flowStronglyWeak -> "Поток продавцов подтверждён в 1м/5м и стакан ослаб — стоп подтянут"
-            flowWeak -> "Покупательский поток ослаб и дисбаланс стакана отрицательный — защита ускорена"
-            else -> "Трейлинг: защита на 1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
+            flowStronglyWeak -> "Сильный поток продавцов подтверждён в 1м/5м — трейлинг ускорен до 0,25 п.п."
+            flowWeak -> "Поток продавцов и отрицательный стакан — трейлинг ускорен до 0,25 п.п."
+            else -> "Импульсный трейлинг: стоп на 0,5 п.п. ниже максимума; стоп повышается на каждом новом тике"
         }
         return Decision(true, stop, stopGain, atrPct, multiplier, flowWeak, reason, step)
     }
