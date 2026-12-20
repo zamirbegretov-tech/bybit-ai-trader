@@ -45,7 +45,7 @@ object AdaptiveProfitPolicy {
         val initialStop = entryPrice * 0.98
         val peakGainPct = (peakPrice / entryPrice - 1.0) * 100.0
         val previous = previousStopPrice?.takeIf { it.isFinite() && it > 0.0 }
-        if (peakGainPct < ACTIVATION_GAIN_PCT) {
+        if (peakGainPct + 1e-9 < ACTIVATION_GAIN_PCT) {
             val stop = max(initialStop, previous ?: initialStop)
             return Decision(false, stop, (stop / entryPrice - 1.0) * 100.0,
                 null, 2.0, false, "Начальная защита −2%; динамический трейлинг включится после +2,5%", 0)
