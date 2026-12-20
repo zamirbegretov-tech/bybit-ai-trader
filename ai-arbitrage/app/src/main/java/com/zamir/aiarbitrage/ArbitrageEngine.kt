@@ -138,7 +138,7 @@ class ArbitrageEngine(
     }
 
     private fun fetchBybitBook(symbol: String): OrderBook {
-        val json = fetchJson(BYBIT + "/v5/market/orderbook?category=spot&symbol=" + symbol + "&limit=20")
+        val json = fetchJson(BYBIT + "/v5/market/orderbook?category=spot&symbol=" + symbol + "&limit=50")
             .getJSONObject("result")
         return OrderBook(parseLevels(json.getJSONArray("b")), parseLevels(json.getJSONArray("a")), System.currentTimeMillis())
     }
