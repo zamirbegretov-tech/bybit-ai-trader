@@ -6,7 +6,7 @@ This is an independent Android application project under `ai-arbitrage/`. It has
 - Free public market data only: Binance Spot REST and Bybit V5 Spot REST.
 - No paid APIs, subscriptions, API keys, private account endpoints or real orders.
 - Intersects USDT spot markets available on both venues and selects up to 20 by common reported turnover.
-- Reads up to 20 levels from both order books and estimates VWAP for a $25 test amount in both directions.
+- Reads 20 levels from Binance and 50 levels from Bybit order books and estimates VWAP for a $25 test amount in both directions.
 - Applies a 0.10% taker-fee assumption per leg; rejects books older than two seconds relative to the local receive time.
 - Ranks opportunities by estimated net PnL after fees and depth-aware execution prices.
 - Persistent local paper portfolio: $1,000 virtual quote balance on each venue. When an asset enters the paper universe, up to $25 of quote per venue is converted into pre-funded virtual inventory for that asset.
