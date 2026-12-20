@@ -33,6 +33,7 @@ class ArbitrageEngine(
     companion object {
         private const val BINANCE = "https://api.binance.com"
         private const val BYBIT = "https://api.bybit.com"
+        private const val OKX = "https://www.okx.com"
         private const val MAX_SYMBOLS = 20
     }
 
@@ -50,6 +51,16 @@ class ArbitrageEngine(
             val symbol = item.optString("symbol")
             if (symbol.endsWith("USDT")) bybitTurnover[symbol] = item.optString("turnover24h").toDoubleOrNull() ?: 0.0
         }
+        val okxTickers = fetchJson(OKX + "/api/v5/market/tickers?instType=SPOT").getJSONArray("data")
+        val okxTurnover = HashMap<String, Double>()
+        for (i in 0 until okxTickers.length()) {
+            val item = okxTickers.getJSONObject(i)
+            val instrument = item.optString("instId")
+            if (instrument.endsWith("-USDT")) {
+                val symbol = instrument.replace("-", "")
+                okxTurnover[symbol] = item.optString("volCcy24h").toDoubleOrNull() ?: 0.0
+            }
+        }
         val universe = ArrayList<Pair<String, Double>>()
         for (i in 0 until binanceTickers.length()) {
             val item = binanceTickers.getJSONObject(i)
@@ -57,20 +68,31 @@ class ArbitrageEngine(
             if (!symbol.endsWith("USDT")) continue
             val binanceVolume = item.optString("quoteVolume").toDoubleOrNull() ?: 0.0
             val bybitVolume = bybitTurnover[symbol] ?: 0.0
-            if (binanceVolume >= 2_000_000.0 && bybitVolume >= 2_000_000.0) {
-                universe.add(symbol to min(binanceVolume, bybitVolume))
+            val okxVolume = okxTurnover[symbol] ?: 0.0
+            if (binanceVolume >= 2_000_000.0 && bybitVolume >= 2_000_000.0 && okxVolume >= 2_000_000.0) {
+                universe.add(symbol to min(binanceVolume, min(bybitVolume, okxVolume)))
             }
         }
         val results = ArrayList<ArbitrageSignal>()
         for ((symbol, _) in universe.sortedByDescending { it.second }.take(MAX_SYMBOLS)) {
             try {
-                val binance = fetchBinanceBook(symbol)
-                val bybit = fetchBybitBook(symbol)
+                val books = listOf(
+                    "BINANCE" to fetchBinanceBook(symbol),
+                    "BYBIT" to fetchBybitBook(symbol),
+                    "OKX" to fetchOkxBook(symbol)
+                )
                 val now = System.currentTimeMillis()
-                val age = maxOf(now - binance.receivedAtMs, now - bybit.receivedAtMs)
+                val age = books.maxOf { now - it.second.receivedAtMs }
                 if (age !in 0..maximumBookAgeMs) continue
-                evaluateDirection(symbol, "BINANCE", binance, "BYBIT", bybit, age, now)?.let(results::add)
-                evaluateDirection(symbol, "BYBIT", bybit, "BINANCE", binance, age, now)?.let(results::add)
+                for (buyIndex in books.indices) {
+                    for (sellIndex in books.indices) {
+                        if (buyIndex == sellIndex) continue
+                        evaluateDirection(
+                            symbol, books[buyIndex].first, books[buyIndex].second,
+                            books[sellIndex].first, books[sellIndex].second, age, now
+                        )?.let(results::add)
+                    }
+                }
             } catch (_: Exception) {
                 // Unsupported or unavailable markets are skipped, never filled with guessed data.
             }
@@ -141,6 +163,17 @@ class ArbitrageEngine(
         val json = fetchJson(BYBIT + "/v5/market/orderbook?category=spot&symbol=" + symbol + "&limit=50")
             .getJSONObject("result")
         return OrderBook(parseLevels(json.getJSONArray("b")), parseLevels(json.getJSONArray("a")), System.currentTimeMillis())
+    }
+
+    private fun fetchOkxBook(symbol: String): OrderBook {
+        val instrument = symbol.removeSuffix("USDT") + "-USDT"
+        val json = fetchJson(OKX + "/api/v5/market/books?instId=" + instrument + "&sz=20")
+            .getJSONArray("data").getJSONObject(0)
+        return OrderBook(
+            parseLevels(json.getJSONArray("bids")),
+            parseLevels(json.getJSONArray("asks")),
+            System.currentTimeMillis()
+        )
     }
 
     private fun parseLevels(array: JSONArray): List<Level> = (0 until array.length()).mapNotNull { i ->
