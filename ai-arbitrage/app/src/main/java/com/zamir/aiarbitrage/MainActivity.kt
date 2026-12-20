@@ -79,10 +79,10 @@ class MainActivity : Activity() {
             background = rounded(intArrayOf(Color.rgb(20, 54, 65), Color.rgb(20, 34, 54)), dp(20))
         }
         hero.addView(label("DEMO PORTFOLIO  •  VIRTUAL CAPITAL", 9f, Color.rgb(170, 207, 211), true))
-        equity = label("$2,000.00", 30f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(2)) }
+        equity = label("\$2,000.00", 30f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(2)) }
         hero.addView(equity)
         val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        pnl = label("REALIZED  +$0.00", 11f, mint, true)
+        pnl = label("REALIZED  +\$0.00", 11f, mint, true)
         tradeCount = label("0 / 20 TRADES", 10f, Color.rgb(190, 204, 222), true).apply { gravity = Gravity.RIGHT }
         metrics.addView(pnl, LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(tradeCount, LinearLayout.LayoutParams(0, -2, 1f))
