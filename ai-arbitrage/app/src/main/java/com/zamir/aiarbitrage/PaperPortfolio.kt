@@ -43,7 +43,7 @@ class PaperPortfolio(context: Context) {
     }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val quote = mutableMapOf("BINANCE" to STARTING_QUOTE_PER_VENUE, "BYBIT" to STARTING_QUOTE_PER_VENUE)
+    private val quote = mutableMapOf("BINANCE" to STARTING_QUOTE_PER_VENUE, "BYBIT" to STARTING_QUOTE_PER_VENUE, "OKX" to STARTING_QUOTE_PER_VENUE)
     private val base = mutableMapOf<String, Double>()
     private val marks = mutableMapOf<String, Double>()
     private val seeded = mutableSetOf<String>()
@@ -168,6 +168,7 @@ class PaperPortfolio(context: Context) {
         } catch (_: Exception) {
             quote["BINANCE"] = STARTING_QUOTE_PER_VENUE
             quote["BYBIT"] = STARTING_QUOTE_PER_VENUE
+            quote["OKX"] = STARTING_QUOTE_PER_VENUE
             base.clear(); marks.clear(); seeded.clear(); lastTradeAt.clear(); trades.clear()
             realizedPnl = 0.0; dailyPnl = 0.0; tradesToday = 0; day = dayKey()
         }
