@@ -1,21 +1,30 @@
-# AI Arbitrage Android — 0.1.0 foundation
+# AI Arbitrage Android — 0.1.1 paper-engine milestone
 
-This is an independent Android application project under `ai-arbitrage/`. It has its own Gradle settings, launcher activity and application ID (`com.zamir.aiarbitrage`). It does not replace or modify the AI Trader app.
+This is an independent Android application project under `ai-arbitrage/`. It has its own Gradle settings, launcher activity and application ID (`com.zamir.aiarbitrage`). AI Trader's main branch and application module are not changed.
 
-## Current milestone
+## Implemented
 - Free public market data only: Binance Spot REST and Bybit V5 Spot REST.
 - No paid APIs, subscriptions, API keys, private account endpoints or real orders.
-- Intersects liquid USDT spot markets available on both venues and selects up to 20 by common reported turnover.
+- Intersects USDT spot markets available on both venues and selects up to 20 by common reported turnover.
 - Reads up to 20 levels from both order books and estimates VWAP for a $25 test amount in both directions.
-- Applies a 0.10% taker-fee assumption per leg and rejects snapshots whose local receive timestamps differ from the scan time by more than two seconds.
-- Ranks opportunities by estimated net PnL after fees and displayed depth. The current radar is read-only: a signal is not yet a completed paper trade or proof of profit.
+- Applies a 0.10% taker-fee assumption per leg; rejects books older than two seconds relative to the local receive time.
+- Ranks opportunities by estimated net PnL after fees and depth-aware execution prices.
+- Persistent local paper portfolio: $1,000 virtual quote balance on each venue. When an asset enters the paper universe, up to $25 of quote per venue is converted into pre-funded virtual inventory for that asset.
+- Paired paper execution is all-or-none: both legs must have sufficient displayed depth and virtual inventory. It never submits exchange orders.
+- Local trade journal (last 100), equity mark-to-market, realized PnL, 2-minute per-symbol cooldown, maximum 20 paper trades/day and a $40 daily loss stop.
+- Separate Android application ID: `com.zamir.aiarbitrage`.
+
+## Current limitations
+- REST polling while the app is open; no WebSocket feed or guaranteed background scanning yet.
+- Paper fills assume both legs execute at the visible depth VWAP at the same snapshot. Real queue priority, latency, market impact beyond the fetched depth, partial fills and one-leg emergency recovery are not yet simulated.
+- The initial 0.10% fee assumption is configurable in code but may differ from the user's actual account fee tier.
+- The radar's estimated net edge and paper results are experimental, not evidence of guaranteed profitability.
 
 ## Next implementation gates
-1. Add a persistent pre-funded paper portfolio with quote balances and per-asset inventory on both venues.
-2. Add paired paper execution, atomic two-leg fills, partial-fill / one-leg failure handling, cooldowns and daily risk limits.
-3. Add detailed trade cards, trade journal, realized/unrealized PnL and balance reconciliation.
-4. Add WebSocket market streams, reconnect and REST recovery.
-5. Add historical replay, out-of-sample validation and broader dynamic market coverage.
+1. Add WebSocket market streams, reconnect and REST recovery with timestamp/sequence validation.
+2. Model partial fills, asymmetric leg execution, hedge/flatten recovery and venue inventory drift.
+3. Improve trade detail screens, diagnostics, charts and persistent scan statistics.
+4. Add historical replay, out-of-sample validation and broader dynamic market coverage.
+5. Test on a real Android device with network loss, process death, background restrictions and long-running scans.
 
-## Important
-The app currently performs public-data scanning only. It must remain paper-only until paired execution, persistence, realistic fill simulation and risk controls pass tests. Scanning is active while the app is open; Android background scheduling is not guaranteed to run continuously.
+The application must remain paper-only until these risk paths are implemented and tested.
