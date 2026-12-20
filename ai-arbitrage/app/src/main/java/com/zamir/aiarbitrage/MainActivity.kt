@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             background = rounded(intArrayOf(Color.rgb(20, 54, 65), Color.rgb(20, 34, 54)), dp(20))
         }
         hero.addView(label("DEMO PORTFOLIO  •  VIRTUAL CAPITAL", 9f, Color.rgb(170, 207, 211), true))
-        equity = label("\$2,000.00", 30f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(2)) }
+        equity = label("\$3,000.00", 30f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(2)) }
         hero.addView(equity)
         val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         pnl = label("REALIZED  +\$0.00", 11f, mint, true)
@@ -91,7 +91,8 @@ class MainActivity : Activity() {
 
         val venues = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         venues.addView(venueChip("BINANCE", "SPOT  •  LIVE"))
-        venues.addView(venueChip("BYBIT", "SPOT  •  LIVE").apply { setPadding(dp(14), 0, 0, 0) })
+        venues.addView(venueChip("BYBIT", "SPOT  •  LIVE").apply { setPadding(dp(8), 0, 0, 0) })
+        venues.addView(venueChip("OKX", "SPOT  •  LIVE").apply { setPadding(dp(8), 0, 0, 0) })
         root.addView(venues, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
 
         status = label("●  Сканер ожидает запуска", 11f, muted, false).apply { setPadding(dp(2), dp(6), 0, dp(9)) }
