@@ -16,6 +16,7 @@ object StreamDiagnostics {
     private val rtt = ArrayDeque<Sample>()
     private val eventLag = ArrayDeque<Sample>()
     private val processing = ArrayDeque<Sample>()
+    private val messageTimes = ArrayDeque<Long>()
     private val lastPingId = AtomicLong(0L)
     @Volatile private var pingStartedNanos = 0L
     private var received = 0L
@@ -58,6 +59,9 @@ object StreamDiagnostics {
         synchronized(lock) {
             received++
             lastReceiveAt = receivedAtMs
+            val monotonicNow = SystemClock.elapsedRealtime()
+            messageTimes.addLast(monotonicNow)
+            while (messageTimes.isNotEmpty() && monotonicNow - messageTimes.peekFirst() > WINDOW_MS) messageTimes.removeFirst()
             if (exchangeTimestampMs > 0L) {
                 val lag = (receivedAtMs + serverClockOffsetMs - exchangeTimestampMs).toDouble()
                 if (lag >= -60_000.0 && lag <= 300_000.0) add(eventLag, lag)
@@ -119,6 +123,7 @@ object StreamDiagnostics {
             .put("connected", connected)
             .put("lastMessageAgeMs", if (lastReceiveAt > 0L) (nowMs - lastReceiveAt).coerceAtLeast(0L) else -1L)
             .put("messages", received)
+            .put("messagesPerSecond", if (messageTimes.size >= 2) messageTimes.size * 1000.0 / (messageTimes.peekLast() - messageTimes.peekFirst()).coerceAtLeast(1L) else 0.0)
             .put("malformed", malformed)
             .put("reconnects", reconnects)
             .put("disconnectSeconds", down / 1000.0)
