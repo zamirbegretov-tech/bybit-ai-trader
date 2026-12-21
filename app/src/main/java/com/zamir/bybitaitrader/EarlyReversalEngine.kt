@@ -283,7 +283,7 @@ object EarlyReversalEngine {
                 entryPrice = entry,
                 currentPrice = price,
                 peakPrice = peakPrice,
-                previousStopPrice = p.optDouble("sl", entry * (1.0 - STOP_LOSS / 100.0)),
+                previousStopPrice = p.optDouble("sl", entry * (if (side == "SHORT") 1.0 + STOP_LOSS / 100.0 else 1.0 - STOP_LOSS / 100.0)),
                 candles = MarketDataRouter.liveCandleSeriesFor(p.optString("entryExchange", "BYBIT"), symbol, now),
                 book = MarketDataRouter.liveOrderBookMetricsFor(p.optString("entryExchange", "BYBIT"), symbol, now),
                 flow = MarketDataRouter.liveMarketIntelligenceFor(p.optString("entryExchange", "BYBIT"), symbol, now),
