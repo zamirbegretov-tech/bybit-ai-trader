@@ -131,6 +131,7 @@ object StreamDiagnostics {
         val uptimePct = if (elapsed > 0L) (100.0 * (1.0 - down.toDouble() / elapsed)).coerceIn(0.0, 100.0) else -1.0
         JSONObject()
             .put("connected", connected)
+            .put("snapshotAtMs", nowMs)
             .put("lastMessageAgeMs", if (lastReceiveAt > 0L) (nowMs - lastReceiveAt).coerceAtLeast(0L) else -1L)
             .put("messages", received)
             .put("messagesPerSecond", if (messageTimes.size >= 2) messageTimes.size * 1000.0 / (messageTimes.peekLast() - messageTimes.peekFirst()).coerceAtLeast(1L) else 0.0)
