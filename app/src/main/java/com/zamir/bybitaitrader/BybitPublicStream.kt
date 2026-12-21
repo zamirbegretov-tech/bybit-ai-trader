@@ -259,6 +259,7 @@ object BybitPublicStream {
                 reconnectAttempt = 0
                 reconnectPending.set(false)
                 lastMessageAt.set(System.currentTimeMillis())
+                StreamDiagnostics.connected()
                 connected = true
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} USDT-фьючерсов")
                 val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
@@ -276,7 +277,7 @@ object BybitPublicStream {
                         connected = false
                         scheduleReconnect("Нет ответа на heartbeat ${silenceMs / 1000}s")
                         webSocket.cancel()
-                    } else if (!webSocket.send(JSONObject().put("op", "ping").toString())) {
+                    } else if (!webSocket.send(JSONObject().put("op", "ping").put("req_id", StreamDiagnostics.pingSent().toString()).toString())) {
                         connected = false
                         scheduleReconnect("Не удалось отправить heartbeat")
                         webSocket.cancel()
@@ -285,13 +286,30 @@ object BybitPublicStream {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                lastMessageAt.set(System.currentTimeMillis())
-                try { handleMessage(JSONObject(text)) }
-                catch (error: Exception) { Log.w(TAG, "Не удалось разобрать сообщение Bybit", error) }
+                val receivedAtMs = System.currentTimeMillis()
+                val processingStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                lastMessageAt.set(receivedAtMs)
+                try {
+                    val root = JSONObject(text)
+                    if (root.optString("op") == "pong") {
+                        StreamDiagnostics.pongReceived()
+                    } else {
+                        val exchangeTs = root.optLong("ts", 0L)
+                        StreamDiagnostics.messageReceived(exchangeTs, receivedAtMs)
+                        handleMessage(root, receivedAtMs)
+                    }
+                } catch (error: Exception) {
+                    StreamDiagnostics.malformedMessage()
+                    Log.w(TAG, "Не удалось разобрать сообщение Bybit", error)
+                } finally {
+                    StreamDiagnostics.processingFinished(processingStarted)
+                    appContext?.let { StreamDiagnostics.persist(it, connected) }
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
+                StreamDiagnostics.disconnected()
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
@@ -299,6 +317,7 @@ object BybitPublicStream {
 
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 connected = false
+                StreamDiagnostics.disconnected()
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 Log.w(TAG, "WebSocket failure", error)
@@ -320,7 +339,7 @@ object BybitPublicStream {
         }, delay, TimeUnit.MILLISECONDS)
     }
 
-    private fun handleMessage(root: JSONObject) {
+    private fun handleMessage(root: JSONObject, receivedAtMs: Long = System.currentTimeMillis()) {
         if (root.optString("op") == "subscribe") {
             if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} USDT-фьючерсов")
             else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
@@ -330,7 +349,7 @@ object BybitPublicStream {
         if (topic.isBlank()) return
         val timestamp = root.optLong("ts", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis()
         when {
-            topic.startsWith("orderbook.") -> handleBook(topic, root, timestamp)
+            topic.startsWith("orderbook.") -> handleBook(topic, root, receivedAtMs)
             topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
             topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
             topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
@@ -510,6 +529,7 @@ object BybitPublicStream {
     private fun persistIfDue(now: Long) {
         if (now - lastPersistAt < 1_000L) return
         lastPersistAt = now
+        appContext?.let { StreamDiagnostics.persist(it, connected) }
         val bookJson = JSONObject()
         books.forEach { (symbol, book) ->
             val m = book.metrics(nowMs = now) ?: return@forEach
