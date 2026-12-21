@@ -15,7 +15,6 @@ import kotlin.math.min
 object ImpulseStatisticsEngine {
     private const val CACHE_TTL_MS = 30L * 60L * 1000L
     private const val ROUND_TRIP_COST_PCT = 0.20
-    private const val INTERVAL_MS = 5L * 60L * 1000L
 
     data class Bar(val time: Long, val high: Double, val low: Double, val close: Double)
     data class DirectionStats(
@@ -71,9 +70,11 @@ object ImpulseStatisticsEngine {
             if (upImpulse >= 0.40) {
                 val peakIndex = i + 1 + peakBar
                 val retraceEnd = min(bars.lastIndex, peakIndex + 6)
-                val trough = bars.subList(peakIndex, retraceEnd + 1).minOf { it.low }
+                val afterPeak = bars.subList(peakIndex, retraceEnd + 1)
+                val troughOffset = afterPeak.indices.minByOrNull { afterPeak[it].low } ?: 0
+                val trough = afterPeak[troughOffset].low
                 val retrace = (peak - trough) / peak * 100.0
-                upEvents.add(Event(upImpulse, retrace, (peakIndex - i).toDouble(), (retraceEnd - peakIndex).toDouble()))
+                upEvents.add(Event(upImpulse, retrace, (peakIndex - i).toDouble(), troughOffset.toDouble()))
             }
 
             val troughBar = future.indices.minByOrNull { future[it].low } ?: 0
@@ -82,9 +83,11 @@ object ImpulseStatisticsEngine {
             if (downImpulse >= 0.40) {
                 val troughIndex = i + 1 + troughBar
                 val retraceEnd = min(bars.lastIndex, troughIndex + 6)
-                val rebound = bars.subList(troughIndex, retraceEnd + 1).maxOf { it.high }
+                val afterTrough = bars.subList(troughIndex, retraceEnd + 1)
+                val reboundOffset = afterTrough.indices.maxByOrNull { afterTrough[it].high } ?: 0
+                val rebound = afterTrough[reboundOffset].high
                 val retrace = (rebound / trough - 1.0) * 100.0
-                downEvents.add(Event(downImpulse, retrace, (troughIndex - i).toDouble(), (retraceEnd - troughIndex).toDouble()))
+                downEvents.add(Event(downImpulse, retrace, (troughIndex - i).toDouble(), reboundOffset.toDouble()))
             }
             // Avoid counting every adjacent candle as a separate impulse.
             i += 6
