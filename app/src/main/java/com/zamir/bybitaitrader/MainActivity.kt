@@ -549,7 +549,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = cardBg(panel2, 18f)
         }
-        welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
+        welcome.addView(label("BTC TREND + LONGS UDNO", 11f, green, true))
         welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))
         welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
         welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
@@ -567,7 +567,7 @@ class MainActivity : Activity() {
         menuItem("↗", "Торговля по тренду", "BTC 15м + 1ч + 4ч • автоматический выбор LONG / SHORT", "Торговля по тренду", green)
         menuItem("⌁", "Диагностика сети", "Ping, задержка рынка, обработка, обрывы и свежесть стакана", "Диагностика сети", cyan)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
-        card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля LONG по подтверждённым разворотам. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
+        card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля по направлению BTC: LONG при восходящем тренде, SHORT при нисходящем; при неопределённости новые входы ждут подтверждения. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
