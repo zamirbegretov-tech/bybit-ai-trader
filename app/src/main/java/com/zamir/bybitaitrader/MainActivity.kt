@@ -73,7 +73,7 @@ class MainActivity : Activity() {
                 render()
                 val liveTab = currentTab == "Ордер флоу" || currentTab == "AI Sentinel" ||
                     currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История" ||
-                    currentTab == "Диагностика сети"
+                    currentTab == "Диагностика сети" || currentTab == "Торговля по тренду"
                 val delay = if (liveTab) 2_000L else 60_000L
                 handler.postDelayed(this, delay)
             }
@@ -487,6 +487,7 @@ class MainActivity : Activity() {
             "Журнал решений AI" -> showDecisions()
             "Риск-контроль" -> showRisk()
             "Диагностика сети" -> showStreamDiagnostics()
+            "Торговля по тренду" -> showTrendFollowing()
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
@@ -563,6 +564,7 @@ class MainActivity : Activity() {
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
+        menuItem("↗", "Торговля по тренду", "BTC 15м + 1ч + 4ч • автоматический выбор LONG / SHORT", "Торговля по тренду", green)
         menuItem("⌁", "Диагностика сети", "Ping, задержка рынка, обработка, обрывы и свежесть стакана", "Диагностика сети", cyan)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
         card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля LONG по подтверждённым разворотам. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
@@ -1655,6 +1657,47 @@ class MainActivity : Activity() {
         ), if (freshBooks > 0) green else red)
         card("BINANCE", bodyText("В текущей сборке отдельный Binance WebSocket-поток не обнаружен. Поэтому сравнение Bybit ↔ Binance не показывается, чтобы не выдавать REST-резерв или отсутствие потока за параллельный realtime-канал."), muted)
         content.addView(action("↻  Обновить показатели") { showTab("Диагностика сети") })
+    }
+
+    private fun showTrendFollowing() {
+        section("ТОРГОВЛЯ ПО ТРЕНДУ", "BTC определяет направление новых демо-входов • обновление в фоне")
+        val snapshot = TrendFollowingEngine.read(this)
+        val fresh = TrendFollowingEngine.isFresh(snapshot)
+        val directionColor = when {
+            !fresh || snapshot.direction == "WAIT" -> muted
+            snapshot.direction == "LONG" -> green
+            else -> red
+        }
+        val directionTitle = when {
+            !fresh -> "НЕТ СВЕЖЕГО ПОДТВЕРЖДЕНИЯ"
+            snapshot.direction == "LONG" -> "BTC TREND • LONG"
+            snapshot.direction == "SHORT" -> "BTC TREND • SHORT"
+            else -> "BTC TREND • WAIT"
+        }
+        card(directionTitle, bodyText(
+            "Сила модели: ${snapshot.strength}/100\nBTC: ${if (snapshot.price > 0.0) String.format(Locale.US, "%.2f", snapshot.price) else "—"}\nRSI 15м: ${if (snapshot.rsi15 > 0.0) String.format(Locale.US, "%.1f", snapshot.rsi15) else "—"}\nПоследнее обновление: ${if (snapshot.updatedAt > 0L) java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(snapshot.updatedAt)) else "нет данных"}\n\n${snapshot.reason}" +
+                (if (snapshot.error.isNotBlank()) "\n\nОшибка обновления: ${snapshot.error}" else "")
+        ), directionColor)
+        card("ПОДТВЕРЖДЕНИЕ ТАЙМФРЕЙМОВ", bodyText(
+            "15м EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema15Fast)} / ${String.format(Locale.US, "%.2f", snapshot.ema15Slow)}\n" +
+            "1ч EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema1hFast)} / ${String.format(Locale.US, "%.2f", snapshot.ema1hSlow)}\n" +
+            "4ч EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema4hFast)} / ${String.format(Locale.US, "%.2f", snapshot.ema4hSlow)}"
+        ), blue)
+        card("КАК ФИЛЬТРУЮТСЯ ВХОДЫ", bodyText(
+            "BTC LONG: новые лонги получают приоритет, SHORT-входы не открываются.\n" +
+            "BTC SHORT: сканер ищет альткоины с EMA9 ниже EMA21, отрицательным импульсом, подтверждением объёма и свежими стаканом/потоком.\n" +
+            "BTC WAIT или устаревшие данные: новые входы не открываются. Уже открытые позиции продолжают сопровождаться по своим SL/TP."
+        ), bybitGold)
+        card("ФОНОВЫЙ РЕЖИМ", bodyText(
+            "BTC-анализ запускается вместе с общим фоновым сканированием рынка примерно раз в минуту, пока Android разрешает работу сервиса. При системных ограничениях Android резервный WorkManager выполняет сканирование реже."
+        ), green)
+        content.addView(action("↻  Обновить анализ BTC") {
+            status.text = "Обновляю тренд Bitcoin…"
+            executor.execute {
+                TrendFollowingEngine.refresh(this)
+                runOnUiThread { if (!isFinishing && !isDestroyed) showTab("Торговля по тренду") }
+            }
+        })
     }
 
     private fun showSettings() {
