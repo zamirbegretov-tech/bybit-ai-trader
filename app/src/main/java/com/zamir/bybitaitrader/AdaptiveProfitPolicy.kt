@@ -83,7 +83,7 @@ object AdaptiveProfitPolicy {
         val reason = when {
             flowStronglyWeak -> "Поток продавцов подтверждён в 1м/5м и стакан ослаб — стоп подтянут"
             flowWeak -> "Покупательский поток ослаб и дисбаланс стакана отрицательный — защита ускорена"
-            else -> "Трейлинг: защита на 1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
+            else -> "Трейлинг: защита на 0,1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
         }
         return Decision(true, stop, stopGain, atrPct, multiplier, flowWeak, reason, step)
     }
