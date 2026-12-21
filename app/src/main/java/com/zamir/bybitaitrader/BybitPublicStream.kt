@@ -26,6 +26,8 @@ object BybitPublicStream {
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
+    // Keep market events ordered while isolating JSON/strategy work from OkHttp's reader callback.
+    private val messageExecutor = Executors.newSingleThreadExecutor()
     private val candleSeedExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
@@ -288,22 +290,26 @@ object BybitPublicStream {
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val receivedAtMs = System.currentTimeMillis()
-                val processingStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                val queuedAtNanos = android.os.SystemClock.elapsedRealtimeNanos()
                 lastMessageAt.set(receivedAtMs)
-                try {
-                    val root = JSONObject(text)
-                    if (root.optString("op") == "pong") {
-                        StreamDiagnostics.pongReceived(root.optString("req_id"))
-                    } else {
-                        val exchangeTs = root.optLong("ts", 0L)
-                        StreamDiagnostics.messageReceived(exchangeTs, receivedAtMs)
-                        handleMessage(root, receivedAtMs)
+                messageExecutor.execute {
+                    val processingStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                    StreamDiagnostics.queueDelayFinished(queuedAtNanos)
+                    try {
+                        val root = JSONObject(text)
+                        if (root.optString("op") == "pong") {
+                            StreamDiagnostics.pongReceived(root.optString("req_id"))
+                        } else {
+                            val exchangeTs = root.optLong("ts", 0L)
+                            StreamDiagnostics.messageReceived(exchangeTs, receivedAtMs)
+                            handleMessage(root, receivedAtMs)
+                        }
+                    } catch (error: Exception) {
+                        StreamDiagnostics.malformedMessage()
+                        Log.w(TAG, "Не удалось разобрать сообщение Bybit", error)
+                    } finally {
+                        StreamDiagnostics.processingFinished(processingStarted)
                     }
-                } catch (error: Exception) {
-                    StreamDiagnostics.malformedMessage()
-                    Log.w(TAG, "Не удалось разобрать сообщение Bybit", error)
-                } finally {
-                    StreamDiagnostics.processingFinished(processingStarted)
                 }
             }
 
