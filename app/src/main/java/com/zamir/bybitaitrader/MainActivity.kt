@@ -488,6 +488,7 @@ class MainActivity : Activity() {
             "Риск-контроль" -> showRisk()
             "Диагностика сети" -> showStreamDiagnostics()
             "Торговля по тренду" -> showTrendFollowing()
+            "Сканер импульсов TOP 30" -> showImpulseStatistics()
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
@@ -565,6 +566,7 @@ class MainActivity : Activity() {
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
         menuItem("↗", "Торговля по тренду", "BTC 15м + 1ч + 4ч • автоматический выбор LONG / SHORT", "Торговля по тренду", green)
+        menuItem("⌁", "Сканер импульсов TOP 30", "Статистика роста, падения, откатов и расчётного скальп-диапазона", "Сканер импульсов TOP 30", violet)
         menuItem("⌁", "Диагностика сети", "Ping, задержка рынка, обработка, обрывы и свежесть стакана", "Диагностика сети", cyan)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
         card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля по направлению BTC: LONG при восходящем тренде, SHORT при нисходящем; при неопределённости новые входы ждут подтверждения. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
@@ -1698,6 +1700,59 @@ class MainActivity : Activity() {
                 runOnUiThread { if (!isFinishing && !isDestroyed) showTab("Торговля по тренду") }
             }
         })
+    }
+
+    private fun showImpulseStatistics() {
+        val report = ImpulseStatisticsEngine.read(this)
+        val coins = report.optJSONArray("coins") ?: org.json.JSONArray()
+        val updatedAt = report.optLong("updatedAt", 0L)
+        section("СКАНЕР ИМПУЛЬСОВ • TOP 30", "Bybit USDT perpetual • альткоины без крупных benchmark-монет • свечи 5 минут")
+        val stamp = if (updatedAt > 0L) java.text.SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault()).format(java.util.Date(updatedAt)) else "ещё не запускался"
+        card("СТАТУС И ВЫБОРКА", bodyText(
+            "Обновлено: $stamp\nМонет в выборке: ${report.optInt("universeSize", 0)} • успешно разобрано: ${report.optInt("analyzed", 0)}\nИстория: около ${"%.1f".format(Locale.US, report.optDouble("sampleDays", 0.0))} дней на монету\nПредполагаемые суммарные издержки сделки туда-обратно: ${"%.2f".format(Locale.US, report.optDouble("assumedRoundTripCostPct", 0.20))}%"
+        ), violet)
+        content.addView(action("↻  ЗАПУСТИТЬ / ОБНОВИТЬ АНАЛИЗ TOP 30") {
+            status.text = "Сканер импульсов: загружаю 5-минутную историю Bybit…"
+            executor.execute {
+                val result = try { ImpulseStatisticsEngine.scan(this, true) }
+                    catch (e: Exception) { org.json.JSONObject().put("error", e.message ?: "Неизвестная ошибка") }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val error = result.optString("error")
+                        if (error.isNotBlank()) Toast.makeText(this, "Сканер: $error", Toast.LENGTH_LONG).show()
+                        else status.text = "TOP 30: проанализировано ${result.optInt("analyzed")} монет"
+                        showTab("Сканер импульсов TOP 30")
+                    }
+                }
+            }
+        })
+        if (coins.length() == 0) {
+            card("ОЖИДАНИЕ ПЕРВОГО ЗАПУСКА", bodyText(
+                "Нажми кнопку выше после того, как основной сканер загрузит список TOP-200. Модуль возьмёт 30 самых активных подходящих альткоинов по обороту 24ч и скачает до 1000 закрытых 5-минутных свечей на каждую монету."
+            ), blue)
+        }
+        for (i in 0 until coins.length()) {
+            val coin = coins.optJSONObject(i) ?: continue
+            val up = coin.optJSONObject("up") ?: org.json.JSONObject()
+            val down = coin.optJSONObject("down") ?: org.json.JSONObject()
+            val symbol = coin.optString("symbol")
+            val body = bodyText(
+                "ОБОРОТ 24ч: ${"%.1f".format(Locale.US, coin.optDouble("turnover24h") / 1_000_000.0)} млн • спред сейчас: ${"%.3f".format(Locale.US, coin.optDouble("spreadPct"))}%\n" +
+                "ИМПУЛЬС ВВЕРХ: медиана +${"%.2f".format(Locale.US, up.optDouble("medianImpulse"))}% • среднее +${"%.2f".format(Locale.US, up.optDouble("avgImpulse"))}% • событий ${up.optInt("count")}\n" +
+                "ОТКАТ ПОСЛЕ РОСТА: медиана ${"%.2f".format(Locale.US, up.optDouble("medianRetrace"))}% • пик примерно за ${"%.0f".format(Locale.US, up.optDouble("medianMinutesToPeak"))} мин\n" +
+                "ИМПУЛЬС ВНИЗ: медиана −${"%.2f".format(Locale.US, down.optDouble("medianImpulse"))}% • среднее −${"%.2f".format(Locale.US, down.optDouble("avgImpulse"))}% • событий ${down.optInt("count")}\n" +
+                "ОТСКОК ПОСЛЕ ПАДЕНИЯ: медиана ${"%.2f".format(Locale.US, down.optDouble("medianRetrace"))}% • дно примерно за ${"%.0f".format(Locale.US, down.optDouble("medianMinutesToPeak"))} мин\n" +
+                "МОДЕЛЬНЫЙ ЗАБОР: LONG до +${"%.2f".format(Locale.US, up.optDouble("estimatedConservativeNetCapture"))}% • SHORT до +${"%.2f".format(Locale.US, down.optDouble("estimatedConservativeNetCapture"))}% после заложенных издержек"
+            )
+            card("${i + 1}. $symbol • ${coin.optInt("bars")} свечей", body, if (up.optDouble("medianImpulse") >= down.optDouble("medianImpulse")) green else red)
+        }
+        card("КАК ЧИТАТЬ РЕЗУЛЬТАТ", bodyText(
+            "Импульс — историческое движение от локального экстремума до максимума/минимума в следующих 6 свечах. Откат — обратное движение после найденного пика/дна. События прореживаются, чтобы не считать каждую соседнюю свечу отдельным импульсом. Модельный «забор» равен 45% медианного импульса минус условные 0,20% суммарных комиссий/проскальзывания. Это ориентир для проверки, а не проверенный доход стратегии: вход в реальном времени и порядок касания TP/SL здесь ещё не моделируются."
+        ), bybitGold)
+        card("ОГРАНИЧЕНИЯ ВЫБОРКИ", bodyText(
+            report.optString("method", "Данные появятся после первого запуска.") + "\nМодуль анализирует закрытые 5м свечи, максимум 1000 баров на монету (примерно 3,5 дня). Для статистически устойчивого вывода нужно накапливать историю и отдельно провести последовательный тест входов/выходов с фактической комиссией аккаунта."
+        ), muted)
+        content.addView(action("‹  НАЗАД В МЕНЮ") { showTab("Меню") })
     }
 
     private fun showSettings() {
