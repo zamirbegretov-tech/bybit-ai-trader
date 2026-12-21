@@ -293,7 +293,7 @@ object BybitPublicStream {
                 try {
                     val root = JSONObject(text)
                     if (root.optString("op") == "pong") {
-                        StreamDiagnostics.pongReceived()
+                        StreamDiagnostics.pongReceived(root.optString("req_id"))
                     } else {
                         val exchangeTs = root.optLong("ts", 0L)
                         StreamDiagnostics.messageReceived(exchangeTs, receivedAtMs)
