@@ -303,7 +303,6 @@ object BybitPublicStream {
                     Log.w(TAG, "Не удалось разобрать сообщение Bybit", error)
                 } finally {
                     StreamDiagnostics.processingFinished(processingStarted)
-                    appContext?.let { StreamDiagnostics.persist(it, connected) }
                 }
             }
 
