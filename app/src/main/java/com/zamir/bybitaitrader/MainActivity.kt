@@ -72,7 +72,8 @@ class MainActivity : Activity() {
                 }
                 render()
                 val liveTab = currentTab == "Ордер флоу" || currentTab == "AI Sentinel" ||
-                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История"
+                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История" ||
+                    currentTab == "Диагностика сети"
                 val delay = if (liveTab) 2_000L else 60_000L
                 handler.postDelayed(this, delay)
             }
@@ -485,6 +486,7 @@ class MainActivity : Activity() {
             "История" -> showHistory()
             "Журнал решений AI" -> showDecisions()
             "Риск-контроль" -> showRisk()
+            "Диагностика сети" -> showStreamDiagnostics()
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
@@ -561,6 +563,7 @@ class MainActivity : Activity() {
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
+        menuItem("⌁", "Диагностика сети", "Ping, задержка рынка, обработка, обрывы и свежесть стакана", "Диагностика сети", cyan)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
         card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля LONG по подтверждённым разворотам. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
@@ -1597,6 +1600,50 @@ class MainActivity : Activity() {
             showTab("Профиль")
         })
         card("ВАЖНО", bodyText("Сейчас приложение уже получает публичные данные Bybit без ключей. Поля API в профиле пока не подключены к приватным запросам — не сохраняйте здесь ключи. Реальные ордера отключены."))
+    }
+
+    private fun showStreamDiagnostics() {
+        section("STREAM DIAGNOSTICS", "Измерения на телефоне • скользящее окно 5 минут")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val metrics = try { org.json.JSONObject(prefs.getString("streamDiagnostics", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val connected = metrics.optBoolean("connected", false)
+        val lastAge = metrics.optLong("lastMessageAgeMs", -1L)
+        val rtt = metrics.optJSONObject("rtt") ?: org.json.JSONObject()
+        val lag = metrics.optJSONObject("eventLagApprox") ?: org.json.JSONObject()
+        val processing = metrics.optJSONObject("processing") ?: org.json.JSONObject()
+        fun value(obj: org.json.JSONObject, key: String): String {
+            val n = obj.optDouble(key, -1.0)
+            return if (n < 0.0 || !n.isFinite()) "—" else "%.1f".format(Locale.US, n)
+        }
+        fun metricBlock(obj: org.json.JSONObject): String =
+            "Среднее: ${value(obj, "avg")} ms\nP95: ${value(obj, "p95")} ms\nМаксимум: ${value(obj, "max")} ms • выборок: ${obj.optInt("count", 0)}"
+        val statusColor = if (connected) green else red
+        card(if (connected) "● BYBIT WEBSOCKET: CONNECTED" else "● BYBIT WEBSOCKET: DISCONNECTED",
+            bodyText("Последнее сообщение: ${if (lastAge >= 0) "${lastAge} ms назад" else "пока нет данных"}\nПодписано инструментов: ${BybitPublicStream.activeSymbols().size}"),
+            statusColor)
+        card("PING / RTT", bodyText("Последний RTT: ${value(metrics, "lastRttMs")} ms\n${metricBlock(rtt)}"), blue)
+        card("ЗАДЕРЖКА СОБЫТИЯ БИРЖИ → ТЕЛЕФОН", bodyText("${metricBlock(lag)}\n\nВажно: это приблизительная оценка по часам телефона и биржи. При рассинхронизации часов значение может быть смещено; не считать его точной сетевой задержкой."), bybitGold)
+        card("ВРЕМЯ ОБРАБОТКИ В ПРИЛОЖЕНИИ", bodyText(metricBlock(processing)), violet)
+        card("СТАБИЛЬНОСТЬ СОЕДИНЕНИЯ", bodyText(
+            "Сообщений получено: ${metrics.optLong("messages")}\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
+        ), green)
+        val books = try { org.json.JSONObject(prefs.getString("liveOrderBookMetrics", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val now = System.currentTimeMillis()
+        var freshBooks = 0
+        var seenBooks = 0
+        val symbols = BybitPublicStream.activeSymbols()
+        symbols.forEach { symbol ->
+            val book = books.optJSONObject(symbol) ?: return@forEach
+            seenBooks++
+            val age = now - book.optLong("updatedAt", 0L)
+            if (age in 0..5_000L) freshBooks++
+        }
+        card("СВЕЖЕСТЬ СТАКАНА", bodyText(
+            "Свежие стаканы (до 5 сек): $freshBooks / ${symbols.size}\nПолучены ранее: $seenBooks\nДоля свежих среди полученных: ${if (seenBooks > 0) "%.1f".format(Locale.US, freshBooks * 100.0 / seenBooks) else "—"}%"
+        ), if (freshBooks > 0) green else red)
+        card("BINANCE", bodyText("В текущей сборке отдельный Binance WebSocket-поток не обнаружен. Поэтому сравнение Bybit ↔ Binance не показывается, чтобы не выдавать REST-резерв или отсутствие потока за параллельный realtime-канал."), muted)
+        content.addView(action("↻  Обновить показатели") { showTab("Диагностика сети") })
     }
 
     private fun showSettings() {
