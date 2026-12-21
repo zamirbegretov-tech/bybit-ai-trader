@@ -30,7 +30,7 @@ class DemoRiskManagerTest {
         val now = 10_000_000L
         assertFalse(DemoRiskManager.canOpen(1000.0, -10.0, 0, 0, 0L, now, 0))
         assertFalse(DemoRiskManager.canOpen(1000.0, 0.0, 10, 0, 0L, now, 0))
-        assertFalse(DemoRiskManager.canOpen(1000.0, 0.0, 0, 0, 0L, now, 3))
+        assertFalse(DemoRiskManager.canOpen(1000.0, 0.0, 0, 0, 0L, now, DemoTradeConfig.MAX_OPEN_POSITIONS))
         assertFalse(DemoRiskManager.canOpen(1000.0, 0.0, 0, 3, 0L, now, 0))
         assertFalse(DemoRiskManager.canOpen(1000.0, 0.0, 0, 1, now - 60_000L, now, 0))
     }
