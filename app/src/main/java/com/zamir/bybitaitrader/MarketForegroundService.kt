@@ -14,7 +14,11 @@ import android.os.Looper
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Keeps the public market signal scanner alive while the Activity is not visible. */
+/**
+ * User-started, persistent market-monitoring service.
+ * Android 14+ uses specialUse so Android 15's six-hour dataSync quota does not
+ * terminate continuous market monitoring. WorkManager remains a delayed fallback.
+ */
 class MarketForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -76,18 +80,20 @@ class MarketForegroundService : Service() {
     }
 
     private fun startAsForeground() {
-        val notification = buildNotification("Запуск публичного WebSocket и AI Sentinel…")
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        val notification = buildNotification("Запуск постоянного публичного WebSocket и AI Sentinel…")
+        when {
+            Build.VERSION.SDK_INT >= 34 ->
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            Build.VERSION.SDK_INT >= 29 ->
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else -> startForeground(NOTIFICATION_ID, notification)
         }
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Фоновая работа AI Trader", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Статус фонового сканирования ТОП-200 USDT-бессрочных фьючерсов"
+            channel.description = "Постоянный статус фонового сканирования и контроля демо-позиций"
             channel.setShowBadge(false)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -99,7 +105,7 @@ class MarketForegroundService : Service() {
         return if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("ЛонгиУДНО • AI Sentinel")
+                .setContentTitle("Bybit AI Trader • фоновый режим")
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(true)
@@ -122,6 +128,8 @@ class MarketForegroundService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
     }
 
+    // Removing the Activity task does not stop this started foreground service.
+    // START_STICKY asks Android to recreate it if the process is reclaimed.
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
     }
@@ -133,8 +141,6 @@ class MarketForegroundService : Service() {
         super.onDestroy()
     }
 
-    // Android 15 enforces a six-hour daily limit for dataSync foreground services.
-    // Stop cleanly when the system signals that limit; WorkManager remains as fallback.
     override fun onTimeout(startId: Int, fgsType: Int) {
         handler.removeCallbacksAndMessages(null)
         stopForeground(STOP_FOREGROUND_REMOVE)
