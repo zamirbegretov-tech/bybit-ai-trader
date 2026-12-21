@@ -25,6 +25,8 @@ object StreamDiagnostics {
     private var disconnectedMs = 0L
     private var lastReceiveAt = 0L
     private var lastRtt = -1.0
+    private var serverClockOffsetMs = 0.0
+    private var clockUncertaintyMs = -1.0
 
     fun pingSent(): Long {
         val id = lastPingId.incrementAndGet()
@@ -43,12 +45,21 @@ object StreamDiagnostics {
         pingStartedNanos = 0L
     }
 
+    fun setServerClockOffset(offsetMs: Double, uncertaintyMs: Double) {
+        synchronized(lock) {
+            if (offsetMs.isFinite() && uncertaintyMs.isFinite() && uncertaintyMs >= 0.0) {
+                serverClockOffsetMs = offsetMs
+                clockUncertaintyMs = uncertaintyMs
+            }
+        }
+    }
+
     fun messageReceived(exchangeTimestampMs: Long, receivedAtMs: Long) {
         synchronized(lock) {
             received++
             lastReceiveAt = receivedAtMs
             if (exchangeTimestampMs > 0L) {
-                val lag = (receivedAtMs - exchangeTimestampMs).toDouble()
+                val lag = (receivedAtMs + serverClockOffsetMs - exchangeTimestampMs).toDouble()
                 if (lag >= -60_000.0 && lag <= 300_000.0) add(eventLag, lag)
             }
         }
@@ -112,6 +123,9 @@ object StreamDiagnostics {
             .put("reconnects", reconnects)
             .put("disconnectSeconds", down / 1000.0)
             .put("lastRttMs", lastRtt)
+            .put("serverClockOffsetMs", serverClockOffsetMs)
+            .put("clockUncertaintyMs", clockUncertaintyMs)
+            .put("clockSynced", clockUncertaintyMs >= 0.0)
             .put("rtt", stats(rtt, now))
             .put("eventLagApprox", stats(eventLag, now))
             .put("processing", stats(processing, now))
