@@ -14,10 +14,10 @@ import kotlin.math.min
  */
 object EarlyReversalEngine {
     private const val START_BALANCE = 3000.0
-    private const val POSITION_USD = 300.0
-    private const val BASE_TARGET = 2.5
-    private const val STOP_LOSS = 1.0
-    private const val MAX_OPEN_POSITIONS = 5
+    private const val POSITION_USD = DemoTradeConfig.POSITION_NOTIONAL_USD
+    private const val BASE_TARGET = DemoTradeConfig.TAKE_PROFIT_PERCENT
+    private const val STOP_LOSS = DemoTradeConfig.STOP_LOSS_PERCENT
+    private const val MAX_OPEN_POSITIONS = DemoTradeConfig.MAX_OPEN_POSITIONS
 
     // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
     // for the scanner's network-heavy candidate analysis.
@@ -249,7 +249,7 @@ object EarlyReversalEngine {
                 .put("adaptiveFlowWeak", adaptive.flowWeak)
                 .put("adaptiveReason", adaptive.reason)
                 .put("sl", adaptive.stopPrice)
-                .put("takeProfitMode", "FIXED_2_5_WITH_ADAPTIVE_PROTECTION")
+                .put("takeProfitMode", "FIXED_1_5_WITH_ADAPTIVE_PROTECTION")
             p.put("tp", entry * (1.0 + BASE_TARGET / 100.0))
             val notional = p.optDouble("notional", POSITION_USD).takeIf { it.isFinite() && it > 0.0 } ?: POSITION_USD
             val unrealized = notional * current / 100.0
@@ -310,7 +310,7 @@ object EarlyReversalEngine {
             .take(availableSlots)
             .toList()
         val entryBlockReason = when {
-            availableSlots == 0 -> "Все пять демо-слотов заняты открытыми позициями."
+            availableSlots == 0 -> "Все ${DemoTradeConfig.MAX_OPEN_POSITIONS} демо-слотов заняты открытыми позициями."
             phaseReadyCount == 0 -> "Нет подтверждённого разворота фазы 2/3 среди кандидатов."
             executionReadyCount == 0 -> "Сигналы есть, но ждём свежий стакан/поток и допустимый спред."
             reentryEligibleCount == 0 -> "Все подтверждённые кандидаты уже находятся в открытых позициях."
