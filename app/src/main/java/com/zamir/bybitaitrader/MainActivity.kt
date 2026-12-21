@@ -1623,7 +1623,14 @@ class MainActivity : Activity() {
             bodyText("Последнее сообщение: ${if (lastAge >= 0) "${lastAge} ms назад" else "пока нет данных"}\nПодписано инструментов: ${BybitPublicStream.activeSymbols().size}"),
             statusColor)
         card("PING / RTT", bodyText("Последний RTT: ${value(metrics, "lastRttMs")} ms\n${metricBlock(rtt)}"), blue)
-        card("ЗАДЕРЖКА СОБЫТИЯ БИРЖИ → ТЕЛЕФОН", bodyText("${metricBlock(lag)}\n\nВажно: это приблизительная оценка по часам телефона и биржи. При рассинхронизации часов значение может быть смещено; не считать его точной сетевой задержкой."), bybitGold)
+        val clockSynced = metrics.optBoolean("clockSynced", false)
+        val clockOffset = metrics.optDouble("serverClockOffsetMs", 0.0)
+        val clockError = metrics.optDouble("clockUncertaintyMs", -1.0)
+        card("ЗАДЕРЖКА СОБЫТИЯ БИРЖИ → ТЕЛЕФОН", bodyText(
+            "${metricBlock(lag)}\nСинхронизация часов: ${if (clockSynced) "есть" else "нет"}" +
+                (if (clockSynced) "\nСмещение часов Bybit − телефон: ${"%.1f".format(Locale.US, clockOffset)} ms • оценка погрешности ±${"%.1f".format(Locale.US, clockError)} ms" else "") +
+                "\n\nЗначение рассчитывается после коррекции часов по серверному времени Bybit; остаточная погрешность зависит от RTT запроса синхронизации."
+        ), bybitGold)
         card("ВРЕМЯ ОБРАБОТКИ В ПРИЛОЖЕНИИ", bodyText(metricBlock(processing)), violet)
         card("СТАБИЛЬНОСТЬ СОЕДИНЕНИЯ", bodyText(
             "Сообщений получено: ${metrics.optLong("messages")}\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
