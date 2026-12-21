@@ -18,7 +18,7 @@ object StreamDiagnostics {
     private val processing = ArrayDeque<Sample>()
     private val messageTimes = ArrayDeque<Long>()
     private val lastPingId = AtomicLong(0L)
-    @Volatile private var pingStartedNanos = 0L
+    private val pendingPings = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private var received = 0L
     private var malformed = 0L
     private var reconnects = 0L
@@ -31,19 +31,23 @@ object StreamDiagnostics {
 
     fun pingSent(): Long {
         val id = lastPingId.incrementAndGet()
-        pingStartedNanos = SystemClock.elapsedRealtimeNanos()
+        val now = SystemClock.elapsedRealtimeNanos()
+        pendingPings[id] = now
+        pendingPings.entries.removeIf { now - it.value > 60_000_000_000L }
         return id
     }
 
-    fun pongReceived() {
-        val started = pingStartedNanos
-        if (started <= 0L) return
+    fun pongReceived(requestId: String?) {
+        val id = requestId?.toLongOrNull()
+        val started = if (id != null) pendingPings.remove(id) else {
+            val first = pendingPings.entries.minByOrNull { it.value }
+            first?.let { pendingPings.remove(it.key) }
+        } ?: return
         val ms = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
         synchronized(lock) {
             lastRtt = ms
             add(rtt, ms)
         }
-        pingStartedNanos = 0L
     }
 
     fun setServerClockOffset(offsetMs: Double, uncertaintyMs: Double) {
@@ -51,6 +55,7 @@ object StreamDiagnostics {
             if (offsetMs.isFinite() && uncertaintyMs.isFinite() && uncertaintyMs >= 0.0) {
                 serverClockOffsetMs = offsetMs
                 clockUncertaintyMs = uncertaintyMs
+                eventLag.clear()
             }
         }
     }
@@ -118,6 +123,7 @@ object StreamDiagnostics {
 
     fun snapshot(connected: Boolean, nowMs: Long = System.currentTimeMillis()): JSONObject = synchronized(lock) {
         val now = SystemClock.elapsedRealtime()
+        while (messageTimes.isNotEmpty() && now - messageTimes.peekFirst() > WINDOW_MS) messageTimes.removeFirst()
         val down = disconnectedMs + if (disconnectStarted > 0L) (nowMs - disconnectStarted).coerceAtLeast(0L) else 0L
         JSONObject()
             .put("connected", connected)
