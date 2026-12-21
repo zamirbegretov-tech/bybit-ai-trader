@@ -57,7 +57,7 @@ object MarketDataRouter {
 
     fun publicKlineRows(symbol: String, interval: String, limit: Int): JSONArray {
         if (currentExchange() != "BINANCE") {
-            val bybitInterval = when (interval) { "1m" -> "1"; "3m" -> "3"; "5m" -> "5"; "15m" -> "15"; "30m" -> "30"; else -> error("Unsupported interval $interval") }
+            val bybitInterval = when (interval) { "1m" -> "1"; "3m" -> "3"; "5m" -> "5"; "15m" -> "15"; "30m" -> "30"; "1h" -> "60"; "4h" -> "240"; else -> error("Unsupported interval $interval") }
             return MarketEngine.getPublicApiJson(
                 "/v5/market/kline?category=linear&symbol=$symbol&interval=$bybitInterval&limit=$limit"
             ).getJSONObject("result").getJSONArray("list")

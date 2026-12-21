@@ -26,6 +26,8 @@ object BybitPublicStream {
     private val running = AtomicBoolean(false)
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val recoveryExecutor = Executors.newFixedThreadPool(3)
+    // Keep market events ordered while isolating JSON/strategy work from OkHttp's reader callback.
+    private val messageExecutor = Executors.newSingleThreadExecutor()
     private val candleSeedExecutor = Executors.newFixedThreadPool(3)
     private val recoveryInFlight = ConcurrentHashMap.newKeySet<String>()
     private val candleSeedInFlight = ConcurrentHashMap.newKeySet<String>()
@@ -259,7 +261,9 @@ object BybitPublicStream {
                 reconnectAttempt = 0
                 reconnectPending.set(false)
                 lastMessageAt.set(System.currentTimeMillis())
+                StreamDiagnostics.connected()
                 connected = true
+                syncServerClock()
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} USDT-фьючерсов")
                 val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
                 if (!sendTopicOperation(webSocket, "subscribe", initialTopics)) {
@@ -276,7 +280,7 @@ object BybitPublicStream {
                         connected = false
                         scheduleReconnect("Нет ответа на heartbeat ${silenceMs / 1000}s")
                         webSocket.cancel()
-                    } else if (!webSocket.send(JSONObject().put("op", "ping").toString())) {
+                    } else if (!webSocket.send(JSONObject().put("op", "ping").put("req_id", StreamDiagnostics.pingSent().toString()).toString())) {
                         connected = false
                         scheduleReconnect("Не удалось отправить heartbeat")
                         webSocket.cancel()
@@ -285,13 +289,34 @@ object BybitPublicStream {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                lastMessageAt.set(System.currentTimeMillis())
-                try { handleMessage(JSONObject(text)) }
-                catch (error: Exception) { Log.w(TAG, "Не удалось разобрать сообщение Bybit", error) }
+                val receivedAtMs = System.currentTimeMillis()
+                val queuedAtNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                lastMessageAt.set(receivedAtMs)
+                messageExecutor.execute {
+                    val processingStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                    StreamDiagnostics.queueDelayFinished(queuedAtNanos)
+                    try {
+                        val root = JSONObject(text)
+                        if (root.optString("op") == "pong") {
+                            StreamDiagnostics.pongReceived(root.optString("req_id"))
+                        } else {
+                            val exchangeTs = root.optLong("ts", 0L)
+                            StreamDiagnostics.messageReceived(exchangeTs, receivedAtMs)
+                            handleMessage(root, receivedAtMs)
+                        }
+                    } catch (error: Exception) {
+                        StreamDiagnostics.malformedMessage()
+                        Log.w(TAG, "Не удалось разобрать сообщение Bybit", error)
+                    } finally {
+                        StreamDiagnostics.processingFinished(processingStarted)
+                    }
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
+                StreamDiagnostics.disconnected()
+                appContext?.let { StreamDiagnostics.persist(it, false) }
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
@@ -299,12 +324,39 @@ object BybitPublicStream {
 
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 connected = false
+                StreamDiagnostics.disconnected()
+                appContext?.let { StreamDiagnostics.persist(it, false) }
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 Log.w(TAG, "WebSocket failure", error)
                 if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
             }
         })
+    }
+
+    /** Estimate Bybit-server minus handset wall-clock offset using request midpoint. */
+    private fun syncServerClock() {
+        recoveryExecutor.execute {
+            try {
+                val before = System.currentTimeMillis()
+                val request = Request.Builder().url("https://api.bybit.com/v5/market/time").get().build()
+                client.newCall(request).execute().use { response ->
+                    val after = System.currentTimeMillis()
+                    if (!response.isSuccessful) return@use
+                    val root = JSONObject(response.body?.string() ?: return@use)
+                    val result = root.optJSONObject("result") ?: return@use
+                    val nano = result.optString("timeNano").toLongOrNull()
+                    val serverMs = if (nano != null && nano > 0L) nano / 1_000_000L
+                        else result.optString("timeSecond").toLongOrNull()?.times(1_000L) ?: root.optLong("time", 0L)
+                    if (serverMs > 0L) {
+                        val midpoint = (before + after) / 2.0
+                        StreamDiagnostics.setServerClockOffset(serverMs - midpoint, (after - before).coerceAtLeast(0L) / 2.0)
+                    }
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Не удалось синхронизировать часы Bybit для диагностики задержки", error)
+            }
+        }
     }
 
     private fun scheduleReconnect(reason: String) {
@@ -320,7 +372,7 @@ object BybitPublicStream {
         }, delay, TimeUnit.MILLISECONDS)
     }
 
-    private fun handleMessage(root: JSONObject) {
+    private fun handleMessage(root: JSONObject, receivedAtMs: Long = System.currentTimeMillis()) {
         if (root.optString("op") == "subscribe") {
             if (root.optBoolean("success")) setStatus("Подписка подтверждена • ${activeSymbols.size} USDT-фьючерсов")
             else setStatus("Ошибка подписки Bybit: ${root.optString("ret_msg", "неизвестная ошибка")}")
@@ -330,13 +382,13 @@ object BybitPublicStream {
         if (topic.isBlank()) return
         val timestamp = root.optLong("ts", System.currentTimeMillis()).takeIf { it > 0L } ?: System.currentTimeMillis()
         when {
-            topic.startsWith("orderbook.") -> handleBook(topic, root, timestamp)
+            topic.startsWith("orderbook.") -> handleBook(topic, root, receivedAtMs)
             topic.startsWith("publicTrade.") -> handleTrades(topic, root, timestamp)
             topic.startsWith("tickers.") -> handleTicker(topic, root, timestamp)
             topic.startsWith("allLiquidation.") -> handleLiquidations(topic, root, timestamp)
             topic.startsWith("kline.") -> handleKline(topic, root, timestamp)
         }
-        persistIfDue(timestamp)
+        persistIfDue(receivedAtMs)
     }
 
     private fun handleBook(topic: String, root: JSONObject, timestamp: Long) {
@@ -510,6 +562,7 @@ object BybitPublicStream {
     private fun persistIfDue(now: Long) {
         if (now - lastPersistAt < 1_000L) return
         lastPersistAt = now
+        appContext?.let { StreamDiagnostics.persist(it, connected) }
         val bookJson = JSONObject()
         books.forEach { (symbol, book) ->
             val m = book.metrics(nowMs = now) ?: return@forEach

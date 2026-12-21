@@ -3,8 +3,7 @@ package com.zamir.bybitaitrader
 /** Strict confirmation gate. It prefers no trade over a counter-trend or weak-flow entry. */
 data class InstitutionalGateInput(
     val side: String,
-    val trend5mAligned: Boolean,
-    val trend15mAligned: Boolean,
+    val entryTimeframeAligned: Boolean,
     val pullbackConfirmed: Boolean,
     val bookImbalance: Double,
     val tradeImbalance: Double,
@@ -26,7 +25,7 @@ object InstitutionalEntryGate {
         if (!input.marketDataFresh) return reject("Данные устарели")
         if (!input.spreadPct.isFinite() || input.spreadPct > 0.08) return reject("Спред выше допуска 0,08%")
         if (input.trapPenalty >= 15) return reject("Обнаружен конфликт рыночных факторов")
-        if (!input.trend5mAligned || !input.trend15mAligned) return reject("Таймфреймы 5m и 15m не подтверждают направление")
+        if (!input.entryTimeframeAligned) return reject("15m таймфрейм не подтверждает направление")
         if (!input.pullbackConfirmed) return reject("Нет подтверждённого отката")
         if (!input.bookImbalance.isFinite() || !input.tradeImbalance.isFinite()) return reject("Некорректные данные потока")
         if (side == "LONG") {

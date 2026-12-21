@@ -9,8 +9,8 @@ import kotlin.math.floor
  * The stop is monotonic: once raised, it can never be lowered.
  */
 object AdaptiveProfitPolicy {
-    const val ACTIVATION_GAIN_PCT = 2.0
-    private const val MIN_LOCKED_GAIN_PCT = 1.0
+    const val ACTIVATION_GAIN_PCT = 0.3
+    private const val MIN_LOCKED_GAIN_PCT = 0.1
 
     data class Decision(
         val active: Boolean,
@@ -31,19 +31,22 @@ object AdaptiveProfitPolicy {
         candles: CandleSeriesSnapshot?,
         book: OrderBookMetrics?,
         flow: MarketIntelligenceSnapshot?,
-        nowMs: Long
+        nowMs: Long,
+        side: String = "LONG"
     ): Decision {
         require(entryPrice.isFinite() && entryPrice > 0.0)
         require(currentPrice.isFinite() && currentPrice > 0.0)
         require(peakPrice.isFinite() && peakPrice > 0.0)
 
-        val initialStop = entryPrice * 0.98
-        val peakGainPct = (peakPrice / entryPrice - 1.0) * 100.0
+        val isShort = side == "SHORT"
+        val initialStop = entryPrice * (if (isShort) 1.01 else 0.99)
+        val peakGainPct = if (isShort) (entryPrice / peakPrice - 1.0) * 100.0 else (peakPrice / entryPrice - 1.0) * 100.0
         val previous = previousStopPrice?.takeIf { it.isFinite() && it > 0.0 }
         if (peakGainPct < ACTIVATION_GAIN_PCT) {
-            val stop = max(initialStop, previous ?: initialStop)
-            return Decision(false, stop, (stop / entryPrice - 1.0) * 100.0,
-                null, 2.0, false, "Начальная защита −2%; трейлинг включится после +2%", 0)
+            val stop = if (isShort) minOf(initialStop, previous ?: initialStop) else max(initialStop, previous ?: initialStop)
+            val stopGain = if (isShort) (entryPrice / stop - 1.0) * 100.0 else (stop / entryPrice - 1.0) * 100.0
+            return Decision(false, stop, stopGain,
+                null, 2.0, false, "Начальная защита −1%; защита прибыли включится после +0,3%", 0)
         }
 
         val validFlow = flow?.takeIf {
@@ -59,8 +62,11 @@ object AdaptiveProfitPolicy {
         val fiveMinuteSell = validFlow != null &&
             validFlow.fiveMinutes.sellVolume > validFlow.fiveMinutes.buyVolume * 1.05
         val negativeBook = validBook != null && validBook.imbalance <= -0.10
-        val flowWeak = oneMinuteSell && negativeBook
-        val flowStronglyWeak = flowWeak && fiveMinuteSell
+        val positiveBook = validBook != null && validBook.imbalance >= 0.10
+        val oneMinuteBuy = validFlow != null && validFlow.oneMinute.buyVolume > validFlow.oneMinute.sellVolume * 1.10
+        val fiveMinuteBuy = validFlow != null && validFlow.fiveMinutes.buyVolume > validFlow.fiveMinutes.sellVolume * 1.05
+        val flowWeak = if (isShort) oneMinuteBuy && positiveBook else oneMinuteSell && negativeBook
+        val flowStronglyWeak = flowWeak && if (isShort) fiveMinuteBuy else fiveMinuteSell
         val multiplier = when {
             flowStronglyWeak -> 1.35
             flowWeak -> 1.65
@@ -72,18 +78,20 @@ object AdaptiveProfitPolicy {
             .orEmpty()
         val atr = calculateAtr(confirmed)
         val atrPct = atr?.let { it / peakPrice * 100.0 }
-        // Exact one-percentage-point trailing gap from the best observed gain.
+        // Exact 0.1 percentage-point trailing gap from the best observed gain.
         // ATR and order-flow remain diagnostics only; they cannot tighten this user-defined gap.
         val lockedFloorPct = (peakGainPct - MIN_LOCKED_GAIN_PCT).coerceAtLeast(MIN_LOCKED_GAIN_PCT)
-        val candidate = entryPrice * (1.0 + lockedFloorPct / 100.0)
-        // Monotonic stop: never lower it, even if a later tick arrives after a pullback.
-        val stop = max(previous ?: 0.0, candidate)
-        val stopGain = (stop / entryPrice - 1.0) * 100.0
+        val candidate = entryPrice * (if (isShort) 1.0 - lockedFloorPct / 100.0 else 1.0 + lockedFloorPct / 100.0)
+        // Monotonic stop: tighten only, in the favorable direction for either side.
+        val stop = if (isShort) minOf(previous ?: Double.POSITIVE_INFINITY, candidate) else max(previous ?: 0.0, candidate)
+        val stopGain = if (isShort) (entryPrice / stop - 1.0) * 100.0 else (stop / entryPrice - 1.0) * 100.0
         val step = floor((peakGainPct - ACTIVATION_GAIN_PCT + 1e-9).coerceAtLeast(0.0)).toInt()
         val reason = when {
+            flowStronglyWeak && isShort -> "Покупатели усилились в 1м/5м и стакан развернулся вверх — стоп SHORT подтянут"
+            flowWeak && isShort -> "Покупательский поток усилился и стакан стал положительным — защита SHORT ускорена"
             flowStronglyWeak -> "Поток продавцов подтверждён в 1м/5м и стакан ослаб — стоп подтянут"
             flowWeak -> "Покупательский поток ослаб и дисбаланс стакана отрицательный — защита ускорена"
-            else -> "Трейлинг: защита на 1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
+            else -> "Трейлинг: защита на 0,1 п.п. ниже максимальной прибыли; текущий минимум +${String.format(java.util.Locale.US, "%.2f", lockedFloorPct)}%"
         }
         return Decision(true, stop, stopGain, atrPct, multiplier, flowWeak, reason, step)
     }

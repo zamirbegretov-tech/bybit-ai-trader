@@ -72,7 +72,8 @@ class MainActivity : Activity() {
                 }
                 render()
                 val liveTab = currentTab == "Ордер флоу" || currentTab == "AI Sentinel" ||
-                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История"
+                    currentTab == "AI-трейдер" || currentTab == "Риск-контроль" || currentTab == "История" ||
+                    currentTab == "Диагностика сети" || currentTab == "Торговля по тренду"
                 val delay = if (liveTab) 2_000L else 60_000L
                 handler.postDelayed(this, delay)
             }
@@ -485,6 +486,9 @@ class MainActivity : Activity() {
             "История" -> showHistory()
             "Журнал решений AI" -> showDecisions()
             "Риск-контроль" -> showRisk()
+            "Диагностика сети" -> showStreamDiagnostics()
+            "Торговля по тренду" -> showTrendFollowing()
+            "Сканер импульсов TOP 30" -> showImpulseStatistics()
             "Настройки" -> showSettings()
             "Профиль" -> showProfile()
             else -> showMenu()
@@ -546,7 +550,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = cardBg(panel2, 18f)
         }
-        welcome.addView(label("LONG-ONLY MARKET RADAR", 11f, green, true))
+        welcome.addView(label("BTC TREND + LONGS UDNO", 11f, green, true))
         welcome.addView(label("ЛОНГИ У ДНА", 27f, white, true))
         welcome.addView(label("ОХОТА ЗА РАЗВОРОТОМ ДО ИМПУЛЬСА", 12f, green, true))
         welcome.addView(label("Только виртуальные демо-позиции. Реальные биржевые ордера не отправляются.", 12f, muted))
@@ -561,8 +565,11 @@ class MainActivity : Activity() {
         menuItem("⌕", "Сканер рынка", "Новые листинги, пампы и резкие падения", "Сканер", red)
         menuItem("▤", "Новости", "Новостная лента и оценка влияния", "Новости", blue)
         menuItem("◎", "Журнал сигналов", "История наблюдений и аргументы алгоритма", "Журнал решений AI", blue)
+        menuItem("↗", "Торговля по тренду", "BTC 15м + 1ч + 4ч • автоматический выбор LONG / SHORT", "Торговля по тренду", green)
+        menuItem("⌁", "Сканер импульсов TOP 30", "Статистика роста, падения, откатов и расчётного скальп-диапазона", "Сканер импульсов TOP 30", violet)
+        menuItem("⌁", "Диагностика сети", "Ping, задержка рынка, обработка, обрывы и свежесть стакана", "Диагностика сети", cyan)
         menuItem("⚙", "Настройки и информация", "Источники данных и ограничения системы", "Настройки")
-        card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля LONG по подтверждённым разворотам. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
+        card("РЕЖИМ РАБОТЫ", bodyText("Автономная демоторговля по направлению BTC: LONG при восходящем тренде, SHORT при нисходящем; при неопределённости новые входы ждут подтверждения. Демо-баланс $3 000 • позиция $300 • максимум 3 одновременные позиции • TP 5% • SL 2%. Реальные биржевые ордера не отправляются."))
         card("СТАТУС ПОДКЛЮЧЕНИЯ", bodyText(status.text.toString()))
         content.addView(action("↻  Обновить данные рынка") { refresh(true) })
     }
@@ -1597,6 +1604,155 @@ class MainActivity : Activity() {
             showTab("Профиль")
         })
         card("ВАЖНО", bodyText("Сейчас приложение уже получает публичные данные Bybit без ключей. Поля API в профиле пока не подключены к приватным запросам — не сохраняйте здесь ключи. Реальные ордера отключены."))
+    }
+
+    private fun showStreamDiagnostics() {
+        section("STREAM DIAGNOSTICS", "Измерения на телефоне • скользящее окно 5 минут")
+        val prefs = getSharedPreferences("paper", MODE_PRIVATE)
+        val metrics = try { org.json.JSONObject(prefs.getString("streamDiagnostics", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val connected = BybitPublicStream.isConnected()
+        val savedAge = metrics.optLong("lastMessageAgeMs", -1L)
+        val snapshotAt = metrics.optLong("snapshotAtMs", 0L)
+        val lastAge = if (savedAge >= 0L && snapshotAt > 0L) savedAge + (System.currentTimeMillis() - snapshotAt).coerceAtLeast(0L) else -1L
+        val rtt = metrics.optJSONObject("rtt") ?: org.json.JSONObject()
+        val lag = metrics.optJSONObject("eventLagApprox") ?: org.json.JSONObject()
+        val processing = metrics.optJSONObject("processing") ?: org.json.JSONObject()
+        val queueDelay = metrics.optJSONObject("queueDelay") ?: org.json.JSONObject()
+        fun value(obj: org.json.JSONObject, key: String): String {
+            val n = obj.optDouble(key, -1.0)
+            return if (n < 0.0 || !n.isFinite()) "—" else "%.1f".format(Locale.US, n)
+        }
+        fun metricBlock(obj: org.json.JSONObject): String =
+            "Среднее: ${value(obj, "avg")} ms\nP95: ${value(obj, "p95")} ms\nМаксимум: ${value(obj, "max")} ms • выборок: ${obj.optInt("count", 0)}"
+        val statusColor = if (connected) green else red
+        card(if (connected) "● BYBIT WEBSOCKET: CONNECTED" else "● BYBIT WEBSOCKET: DISCONNECTED",
+            bodyText("Последнее сообщение: ${if (lastAge >= 0) "${lastAge} ms назад" else "пока нет данных"}\nПодписано инструментов: ${BybitPublicStream.activeSymbols().size}"),
+            statusColor)
+        card("PING / RTT", bodyText("Последний RTT: ${value(metrics, "lastRttMs")} ms\n${metricBlock(rtt)}"), blue)
+        val clockSynced = metrics.optBoolean("clockSynced", false)
+        val clockOffset = metrics.optDouble("serverClockOffsetMs", 0.0)
+        val clockError = metrics.optDouble("clockUncertaintyMs", -1.0)
+        card("ЗАДЕРЖКА СОБЫТИЯ БИРЖИ → ТЕЛЕФОН", bodyText(
+            "${metricBlock(lag)}\nСинхронизация часов: ${if (clockSynced) "есть" else "нет"}" +
+                (if (clockSynced) "\nСмещение часов Bybit − телефон: ${"%.1f".format(Locale.US, clockOffset)} ms • оценка погрешности ±${"%.1f".format(Locale.US, clockError)} ms" else "") +
+                "\n\n" + if (clockSynced) "Значение рассчитано после коррекции часов по серверному времени Bybit; остаточная погрешность зависит от RTT запроса синхронизации." else "Синхронизация пока недоступна: задержка считается без коррекции часов и не является точной сетевой задержкой."
+        ), bybitGold)
+        card("ОЧЕРЕДЬ ВХОДЯЩИХ СООБЩЕНИЙ", bodyText(metricBlock(queueDelay)), bybitGold)
+        card("ВРЕМЯ ОБРАБОТКИ В ПРИЛОЖЕНИИ", bodyText(metricBlock(processing)), violet)
+        card("СТАБИЛЬНОСТЬ СОЕДИНЕНИЯ", bodyText(
+            "Сообщений получено: ${metrics.optLong("messages")}\nТекущая скорость потока: ${"%.1f".format(Locale.US, metrics.optDouble("messagesPerSecond"))} сообщ./сек.\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nДоступность сессии: ${if (metrics.optDouble("uptimePercent", -1.0) >= 0.0) "%.2f".format(Locale.US, metrics.optDouble("uptimePercent")) + "%" else "сбор статистики"}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
+        ), green)
+        val books = try { org.json.JSONObject(prefs.getString("liveOrderBookMetrics", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+        val now = System.currentTimeMillis()
+        var freshBooks = 0
+        var seenBooks = 0
+        val symbols = BybitPublicStream.activeSymbols()
+        symbols.forEach { symbol ->
+            val book = books.optJSONObject(symbol) ?: return@forEach
+            seenBooks++
+            val age = now - book.optLong("updatedAt", 0L)
+            if (age in 0..5_000L) freshBooks++
+        }
+        card("СВЕЖЕСТЬ СТАКАНА", bodyText(
+            "Свежие стаканы (до 5 сек): $freshBooks / ${symbols.size}\nПолучены ранее: $seenBooks\nДоля свежих среди полученных: ${if (seenBooks > 0) "%.1f".format(Locale.US, freshBooks * 100.0 / seenBooks) else "—"}%"
+        ), if (freshBooks > 0) green else red)
+        card("BINANCE", bodyText("В текущей сборке отдельный Binance WebSocket-поток не обнаружен. Поэтому сравнение Bybit ↔ Binance не показывается, чтобы не выдавать REST-резерв или отсутствие потока за параллельный realtime-канал."), muted)
+        content.addView(action("↻  Обновить показатели") { showTab("Диагностика сети") })
+    }
+
+    private fun showTrendFollowing() {
+        section("ТОРГОВЛЯ ПО ТРЕНДУ", "BTC определяет направление новых демо-входов • обновление в фоне")
+        val snapshot = TrendFollowingEngine.read(this)
+        val fresh = TrendFollowingEngine.isFresh(snapshot)
+        val directionColor = when {
+            !fresh || snapshot.direction == "WAIT" -> muted
+            snapshot.direction == "LONG" -> green
+            else -> red
+        }
+        val directionTitle = when {
+            !fresh -> "НЕТ СВЕЖЕГО ПОДТВЕРЖДЕНИЯ"
+            snapshot.direction == "LONG" -> "BTC TREND • LONG"
+            snapshot.direction == "SHORT" -> "BTC TREND • SHORT"
+            else -> "BTC TREND • WAIT"
+        }
+        card(directionTitle, bodyText(
+            "Сила модели: ${snapshot.strength}/100\nBTC: ${if (snapshot.price > 0.0) String.format(Locale.US, "%.2f", snapshot.price) else "—"}\nRSI 15м: ${if (snapshot.rsi15 > 0.0) String.format(Locale.US, "%.1f", snapshot.rsi15) else "—"}\nПоследнее обновление: ${if (snapshot.updatedAt > 0L) java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(snapshot.updatedAt)) else "нет данных"}\n\n${snapshot.reason}" +
+                (if (snapshot.error.isNotBlank()) "\n\nОшибка обновления: ${snapshot.error}" else "")
+        ), directionColor)
+        card("ПОДТВЕРЖДЕНИЕ ТАЙМФРЕЙМОВ", bodyText(
+            "15м EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema15Fast)} / ${String.format(Locale.US, "%.2f", snapshot.ema15Slow)}\n" +
+            "1ч EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema1hFast)} / ${String.format(Locale.US, "%.2f", snapshot.ema1hSlow)}\n" +
+            "4ч EMA9 / EMA21: ${String.format(Locale.US, "%.2f", snapshot.ema4hFast)} / ${String.format(Locale.US, "%.2f", snapshot.ema4hSlow)}"
+        ), blue)
+        card("КАК ФИЛЬТРУЮТСЯ ВХОДЫ", bodyText(
+            "BTC LONG: новые лонги получают приоритет, SHORT-входы не открываются.\n" +
+            "BTC SHORT: сканер ищет альткоины с EMA9 ниже EMA21, отрицательным импульсом, подтверждением объёма и свежими стаканом/потоком.\n" +
+            "BTC WAIT или устаревшие данные: новые входы не открываются. Уже открытые позиции продолжают сопровождаться по своим SL/TP."
+        ), bybitGold)
+        card("ФОНОВЫЙ РЕЖИМ", bodyText(
+            "BTC-анализ запускается вместе с общим фоновым сканированием рынка примерно раз в минуту, пока Android разрешает работу сервиса. При системных ограничениях Android резервный WorkManager выполняет сканирование реже."
+        ), green)
+        content.addView(action("↻  Обновить анализ BTC") {
+            status.text = "Обновляю тренд Bitcoin…"
+            executor.execute {
+                TrendFollowingEngine.refresh(this)
+                runOnUiThread { if (!isFinishing && !isDestroyed) showTab("Торговля по тренду") }
+            }
+        })
+    }
+
+    private fun showImpulseStatistics() {
+        val report = ImpulseStatisticsEngine.read(this)
+        val coins = report.optJSONArray("coins") ?: org.json.JSONArray()
+        val updatedAt = report.optLong("updatedAt", 0L)
+        section("СКАНЕР ИМПУЛЬСОВ • TOP 30", "Bybit USDT perpetual • альткоины без крупных benchmark-монет • свечи 5 минут")
+        val stamp = if (updatedAt > 0L) java.text.SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault()).format(java.util.Date(updatedAt)) else "ещё не запускался"
+        card("СТАТУС И ВЫБОРКА", bodyText(
+            "Обновлено: $stamp\nМонет в выборке: ${report.optInt("universeSize", 0)} • успешно разобрано: ${report.optInt("analyzed", 0)}\nИстория: около ${"%.1f".format(Locale.US, report.optDouble("sampleDays", 0.0))} дней на монету\nПредполагаемые суммарные издержки сделки туда-обратно: ${"%.2f".format(Locale.US, report.optDouble("assumedRoundTripCostPct", 0.20))}%"
+        ), violet)
+        content.addView(action("↻  ЗАПУСТИТЬ / ОБНОВИТЬ АНАЛИЗ TOP 30") {
+            status.text = "Сканер импульсов: загружаю 5-минутную историю Bybit…"
+            executor.execute {
+                val result = try { ImpulseStatisticsEngine.scan(this, true) }
+                    catch (e: Exception) { org.json.JSONObject().put("error", e.message ?: "Неизвестная ошибка") }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val error = result.optString("error")
+                        if (error.isNotBlank()) Toast.makeText(this, "Сканер: $error", Toast.LENGTH_LONG).show()
+                        else status.text = "TOP 30: проанализировано ${result.optInt("analyzed")} монет"
+                        showTab("Сканер импульсов TOP 30")
+                    }
+                }
+            }
+        })
+        if (coins.length() == 0) {
+            card("ОЖИДАНИЕ ПЕРВОГО ЗАПУСКА", bodyText(
+                "Нажми кнопку выше после того, как основной сканер загрузит список TOP-200. Модуль возьмёт 30 самых активных подходящих альткоинов по обороту 24ч и скачает до 1000 закрытых 5-минутных свечей на каждую монету."
+            ), blue)
+        }
+        for (i in 0 until coins.length()) {
+            val coin = coins.optJSONObject(i) ?: continue
+            val up = coin.optJSONObject("up") ?: org.json.JSONObject()
+            val down = coin.optJSONObject("down") ?: org.json.JSONObject()
+            val symbol = coin.optString("symbol")
+            val body = bodyText(
+                "ОБОРОТ 24ч: ${"%.1f".format(Locale.US, coin.optDouble("turnover24h") / 1_000_000.0)} млн • спред сейчас: ${"%.3f".format(Locale.US, coin.optDouble("spreadPct"))}%\n" +
+                "ИМПУЛЬС ВВЕРХ: медиана +${"%.2f".format(Locale.US, up.optDouble("medianImpulse"))}% • среднее +${"%.2f".format(Locale.US, up.optDouble("avgImpulse"))}% • событий ${up.optInt("count")}\n" +
+                "ОТКАТ ПОСЛЕ РОСТА: медиана ${"%.2f".format(Locale.US, up.optDouble("medianRetrace"))}% • пик примерно за ${"%.0f".format(Locale.US, up.optDouble("medianMinutesToPeak"))} мин\n" +
+                "ИМПУЛЬС ВНИЗ: медиана −${"%.2f".format(Locale.US, down.optDouble("medianImpulse"))}% • среднее −${"%.2f".format(Locale.US, down.optDouble("avgImpulse"))}% • событий ${down.optInt("count")}\n" +
+                "ОТСКОК ПОСЛЕ ПАДЕНИЯ: медиана ${"%.2f".format(Locale.US, down.optDouble("medianRetrace"))}% • дно примерно за ${"%.0f".format(Locale.US, down.optDouble("medianMinutesToPeak"))} мин\n" +
+                "МОДЕЛЬНЫЙ ЗАБОР: LONG до +${"%.2f".format(Locale.US, up.optDouble("estimatedConservativeNetCapture"))}% • SHORT до +${"%.2f".format(Locale.US, down.optDouble("estimatedConservativeNetCapture"))}% после заложенных издержек"
+            )
+            card("${i + 1}. $symbol • ${coin.optInt("bars")} свечей", body, if (up.optDouble("medianImpulse") >= down.optDouble("medianImpulse")) green else red)
+        }
+        card("КАК ЧИТАТЬ РЕЗУЛЬТАТ", bodyText(
+            "Импульс — историческое движение от локального экстремума до максимума/минимума в следующих 6 свечах. Откат — обратное движение после найденного пика/дна. События прореживаются, чтобы не считать каждую соседнюю свечу отдельным импульсом. Модельный «забор» равен 45% медианного импульса минус условные 0,20% суммарных комиссий/проскальзывания. Это ориентир для проверки, а не проверенный доход стратегии: вход в реальном времени и порядок касания TP/SL здесь ещё не моделируются."
+        ), bybitGold)
+        card("ОГРАНИЧЕНИЯ ВЫБОРКИ", bodyText(
+            report.optString("method", "Данные появятся после первого запуска.") + "\nМодуль анализирует закрытые 5м свечи, максимум 1000 баров на монету (примерно 3,5 дня). Для статистически устойчивого вывода нужно накапливать историю и отдельно провести последовательный тест входов/выходов с фактической комиссией аккаунта."
+        ), muted)
+        content.addView(action("‹  НАЗАД В МЕНЮ") { showTab("Меню") })
     }
 
     private fun showSettings() {

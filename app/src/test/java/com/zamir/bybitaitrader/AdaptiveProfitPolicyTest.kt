@@ -16,16 +16,16 @@ class AdaptiveProfitPolicyTest {
         return CandleSeriesSnapshot(values, true, false, values.last().startTimeMs)
     }
 
-    @Test fun noFixedTargetAndInitialStopRemainUntilTwoPercent() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.8, 100.8, null, null, null, null, now)
+    @Test fun noFixedTargetAndInitialStopRemainUntilPointThreePercent() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.29, 100.29, null, null, null, null, now)
         assertFalse(result.active)
-        assertEquals(98.0, result.stopPrice, 1e-8)
+        assertEquals(99.0, result.stopPrice, 1e-8)
     }
 
-    @Test fun profitProtectionActivatesAtTwoPercentAndLocksOne() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
+    @Test fun profitProtectionActivatesAtPointThreePercentAndLocksProfit() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.31, 100.31, 99.0, null, null, null, now)
         assertTrue(result.active)
-        assertEquals(101.0, result.stopPrice, 1e-8)
+        assertEquals(100.21, result.stopPrice, 1e-8)
     }
 
     @Test fun stopNeverMovesDown() {
@@ -37,9 +37,9 @@ class AdaptiveProfitPolicyTest {
         val atTwo = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
         val atThree = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, atTwo.stopPrice, null, null, null, now)
         val atFourHalf = AdaptiveProfitPolicy.evaluate(100.0, 104.5, 104.5, atThree.stopPrice, null, null, null, now)
-        assertEquals(101.0, atTwo.stopPrice, 1e-8)
-        assertEquals(102.0, atThree.stopPrice, 1e-8)
-        assertEquals(103.5, atFourHalf.stopPrice, 1e-8)
+        assertEquals(101.9, atTwo.stopPrice, 1e-8)
+        assertEquals(102.9, atThree.stopPrice, 1e-8)
+        assertEquals(104.4, atFourHalf.stopPrice, 1e-8)
     }
 
     @Test fun negativeFlowTightensAtrMultiplier() {
@@ -53,6 +53,19 @@ class AdaptiveProfitPolicyTest {
         val result = AdaptiveProfitPolicy.evaluate(100.0, 105.0, 105.0, null, candles(), book, flow, now)
         assertTrue(result.flowWeak)
         assertEquals(1.35, result.multiplier, 1e-8)
+    }
+
+    @Test fun shortProfitProtectionActivatesAndLocksGain() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 99.69, 99.69, 101.0, null, null, null, now, "SHORT")
+        assertTrue(result.active)
+        assertTrue(result.stopPrice < 100.0)
+        assertTrue(result.stopPrice > 99.69)
+        assertEquals(0.21, result.stopGainPct, 0.02)
+    }
+
+    @Test fun shortTrailingStopOnlyMovesDown() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 95.0, 95.0, 96.0, null, null, null, now, "SHORT")
+        assertTrue(result.stopPrice <= 96.0)
     }
 
     @Test fun invalidMarketDataDoesNotBreakPolicy() {

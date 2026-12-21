@@ -1,12 +1,16 @@
 package com.zamir.bybitaitrader
 
 /**
- * Single source of truth for the demo trading risk profile.
- * These values apply to virtual positions only.
+ * Single source of truth for the demo scalping profile.
+ * Position sizing is expressed as margin and leverage; notional is their product.
  */
 object DemoTradeConfig {
-    const val TAKE_PROFIT_PERCENT = 1.7
-    const val STOP_LOSS_PERCENT = 2.0
+    const val TAKE_PROFIT_PERCENT = 1.5
+    const val STOP_LOSS_PERCENT = 1.0
+    const val MARGIN_USD = 40.0
+    const val LEVERAGE = 5.0
+    const val POSITION_NOTIONAL_USD = MARGIN_USD * LEVERAGE
+    const val MAX_OPEN_POSITIONS = 30
     const val RISK_PER_TRADE = 0.0025
 
     fun stopDistance(entryPrice: Double): Double {

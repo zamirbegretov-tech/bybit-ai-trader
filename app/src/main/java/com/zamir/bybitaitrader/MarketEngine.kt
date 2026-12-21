@@ -169,7 +169,10 @@ object MarketEngine {
   .put("flowFresh",flowReadyCount).put("flow30sReady",flow30sReadyCount)
   .put("completeInputs",completeInputCount).put("impulseSignals",impulseCandidates.size)
   .put("autoEntrySignals",autoEntryImpulseCount).put("updatedAt",now).toString()).apply()
- val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols,impulseCandidates)
+ val btcTrend=TrendFollowingEngine.refresh(ctx)
+ val trendDirection=if(TrendFollowingEngine.isFresh(btcTrend)) btcTrend.direction else "WAIT"
+ prefs.edit().putString("btcTrendEffectiveDirection",trendDirection).apply()
+ val earlyCandidates=EarlyReversalEngine.scan(ctx,streamSymbols,impulseCandidates,trendDirection)
  prefs.edit().putInt("longsUdnoImpulseSignalsLastScan",impulseCandidates.size)
   .putLong("longsUdnoImpulseScanAt",now).apply()
  val impulseJson=org.json.JSONArray()

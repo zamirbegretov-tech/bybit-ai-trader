@@ -7,8 +7,7 @@ import org.junit.Test
 class InstitutionalEntryGateTest {
     private fun valid(side: String = "LONG") = InstitutionalGateInput(
         side = side,
-        trend5mAligned = true,
-        trend15mAligned = true,
+        entryTimeframeAligned = true,
         pullbackConfirmed = true,
         bookImbalance = if (side == "LONG") 0.25 else -0.25,
         tradeImbalance = if (side == "LONG") 0.20 else -0.20,
@@ -22,8 +21,8 @@ class InstitutionalEntryGateTest {
         assertTrue(InstitutionalEntryGate.evaluate(valid("SHORT")).approved)
     }
 
-    @Test fun rejectsCounterTrendEvenWhenOtherFactorsAgree() {
-        assertFalse(InstitutionalEntryGate.evaluate(valid().copy(trend15mAligned = false)).approved)
+    @Test fun rejectsAgainstTheEntryTimeframeEvenWhenOtherFactorsAgree() {
+        assertFalse(InstitutionalEntryGate.evaluate(valid().copy(entryTimeframeAligned = false)).approved)
     }
 
     @Test fun rejectsWeakOrOpposingOrderFlow() {
