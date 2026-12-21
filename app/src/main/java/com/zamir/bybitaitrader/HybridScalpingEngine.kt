@@ -41,11 +41,11 @@ object HybridScalpingEngine {
     fun evaluate(symbol: String): HybridDecision? {
       return try {
         val kl = rows(MarketEngine.getPublicApiJson(
-            "/v5/market/kline?category=linear&symbol=$symbol&interval=5&limit=80"
+            "/v5/market/kline?category=linear&symbol=$symbol&interval=15&limit=80"
         ), "list")
         if (kl.length() < 35) return null
         val latestOpen = kl.optJSONArray(0)?.optString(0)?.toLongOrNull() ?: return null
-        if (!MarketDataFreshness.isFresh(latestOpen, System.currentTimeMillis(), 5L * 60L * 1000L)) return null
+        if (!MarketDataFreshness.isFresh(latestOpen, System.currentTimeMillis(), 15L * 60L * 1000L)) return null
         val closes = mutableListOf<Double>()
         val highs = mutableListOf<Double>()
         val lows = mutableListOf<Double>()
@@ -60,25 +60,7 @@ object HybridScalpingEngine {
         val momentumPct = (price / closes[closes.size - 4] - 1.0) * 100.0
         val currentRsi = rsi(closes)
 
-        // Higher-timeframe confirmation: ignore the newest potentially unfinished 15m candle.
-        val htf = rows(MarketEngine.getPublicApiJson(
-            "/v5/market/kline?category=linear&symbol=$symbol&interval=15&limit=80"
-        ), "list")
-        if (htf.length() < 36) return null
-        val latestClosed15m = htf.optJSONArray(1)?.optString(0)?.toLongOrNull() ?: return null
-        if (!MarketDataFreshness.isFresh(latestClosed15m, System.currentTimeMillis(), 30L * 60L * 1000L)) return null
-        val htfCloses = mutableListOf<Double>()
-        for (i in htf.length() - 1 downTo 1) {
-            val row = htf.optJSONArray(i) ?: continue
-            htfCloses.add(n(row, 4))
-        }
-        if (htfCloses.size < 35 || htfCloses.any { it <= 0.0 }) return null
-        val htfFast = ema(htfCloses, 9)
-        val htfSlow = ema(htfCloses, 21)
-        val htfBull = htfFast > htfSlow && htfCloses.last() >= htfSlow
-        val htfBear = htfFast < htfSlow && htfCloses.last() <= htfSlow
-
-        val atr = (1 until highs.size).map { i ->
+         val atr = (1 until highs.size).map { i ->
             max(highs[i] - lows[i], max(abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])))
         }.takeLast(14).average().coerceAtLeast(price * 0.001)
 
@@ -152,8 +134,7 @@ object HybridScalpingEngine {
         val gate = InstitutionalEntryGate.evaluate(
             InstitutionalGateInput(
                 side = proposedSide,
-                trend5mAligned = if (proposedSide == "LONG") bull else if (proposedSide == "SHORT") bear else false,
-                trend15mAligned = if (proposedSide == "LONG") htfBull else if (proposedSide == "SHORT") htfBear else false,
+                entryTimeframeAligned = if (proposedSide == "LONG") bull else if (proposedSide == "SHORT") bear else false,
                 pullbackConfirmed = if (proposedSide == "LONG") pullbackLong else if (proposedSide == "SHORT") pullbackShort else false,
                 bookImbalance = bookImbalance,
                 tradeImbalance = tradeImbalance,
@@ -165,7 +146,7 @@ object HybridScalpingEngine {
         )
         val side = if (gate.approved) proposedSide else "WAIT"
         val score = max(longScore, shortScore)
-        val reason = "5m гибрид • LIVE WebSocket • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
+        val reason = "15m гибрид • LIVE WebSocket • импульс $impulseScore/20 (движение ${"%.2f".format(Locale.US, momentumPct)}%) • " +
             "откат $pullbackScore/20 • стакан/сделки $flowScore/25 (дисбаланс ${"%.2f".format(Locale.US, bookImbalance)}/${"%.2f".format(Locale.US, tradeImbalance)}) • " +
             "фильтр ловушек −$trapPenalty • спред ${"%.3f".format(Locale.US, spreadPct)}% • OI ${"%.2f".format(Locale.US, oiChangePct)}% • funding ${"%.5f".format(Locale.US, funding)} • ${gate.reason}"
         HybridDecision(symbol, price, side, score, currentRsi, atr, closes,
