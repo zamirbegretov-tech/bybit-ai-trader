@@ -310,6 +310,7 @@ object BybitPublicStream {
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
                 StreamDiagnostics.disconnected()
+                appContext?.let { StreamDiagnostics.persist(it, false) }
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 if (running.get()) scheduleReconnect("Соединение закрыто ($code)")
@@ -318,6 +319,7 @@ object BybitPublicStream {
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 connected = false
                 StreamDiagnostics.disconnected()
+                appContext?.let { StreamDiagnostics.persist(it, false) }
                 heartbeat?.cancel(false)
                 invalidateBooks()
                 Log.w(TAG, "WebSocket failure", error)
