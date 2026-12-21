@@ -1607,8 +1607,10 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("paper", MODE_PRIVATE)
         val metrics = try { org.json.JSONObject(prefs.getString("streamDiagnostics", "{}") ?: "{}") }
             catch (_: Exception) { org.json.JSONObject() }
-        val connected = metrics.optBoolean("connected", false)
-        val lastAge = metrics.optLong("lastMessageAgeMs", -1L)
+        val connected = BybitPublicStream.isConnected()
+        val savedAge = metrics.optLong("lastMessageAgeMs", -1L)
+        val snapshotAt = metrics.optLong("snapshotAtMs", 0L)
+        val lastAge = if (savedAge >= 0L && snapshotAt > 0L) savedAge + (System.currentTimeMillis() - snapshotAt).coerceAtLeast(0L) else -1L
         val rtt = metrics.optJSONObject("rtt") ?: org.json.JSONObject()
         val lag = metrics.optJSONObject("eventLagApprox") ?: org.json.JSONObject()
         val processing = metrics.optJSONObject("processing") ?: org.json.JSONObject()
