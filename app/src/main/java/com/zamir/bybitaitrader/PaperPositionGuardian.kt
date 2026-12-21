@@ -63,15 +63,16 @@ object PaperPositionGuardian {
                     continue
                 }
                 val entry = position.optDouble("entry", 0.0)
-                if (entry <= 0.0 || side != "LONG") {
+                if (entry <= 0.0 || (side != "LONG" && side != "SHORT")) {
                     remaining.put(position)
                     continue
                 }
 
-                val currentGain = (price / entry - 1.0) * 100.0
+                val currentGain = if (side == "SHORT") (entry / price - 1.0) * 100.0 else (price / entry - 1.0) * 100.0
                 val previousPeak = position.optDouble("peakGainPct", 0.0)
                 val peak = max(previousPeak, currentGain)
-                val peakPrice = max(position.optDouble("peakPrice", entry * (1.0 + previousPeak / 100.0)), price)
+                val priorPeakPrice = position.optDouble("peakPrice", entry)
+                val peakPrice = if (side == "SHORT") kotlin.math.min(priorPeakPrice, price) else max(priorPeakPrice, price)
                 val adaptive = AdaptiveProfitPolicy.evaluate(
                     entryPrice = entry,
                     currentPrice = price,
@@ -80,7 +81,8 @@ object PaperPositionGuardian {
                     candles = MarketDataRouter.liveCandleSeriesFor(entryExchange, symbol, now),
                     book = MarketDataRouter.liveOrderBookMetricsFor(entryExchange, symbol, now),
                     flow = MarketDataRouter.liveMarketIntelligenceFor(entryExchange, symbol, now),
-                    nowMs = now
+                    nowMs = now,
+                    side = side
                 )
                 val protected = adaptive.stopGainPct
                 val stopPrice = adaptive.stopPrice
@@ -108,7 +110,7 @@ object PaperPositionGuardian {
                     .put("adaptiveReason", adaptive.reason)
                     .put("sl", stopPrice)
                     .put("takeProfitMode", "FIXED_1_5_WITH_ADAPTIVE_PROTECTION")
-                position.put("tp", entry * (1.0 + INITIAL_TARGET_PCT / 100.0))
+                position.put("tp", entry * (if (side == "SHORT") 1.0 - INITIAL_TARGET_PCT / 100.0 else 1.0 + INITIAL_TARGET_PCT / 100.0))
                 position.put("markPrice", price)
                     .put("markUpdatedAt", now)
                     .put("unrealizedPnl", unrealized)
