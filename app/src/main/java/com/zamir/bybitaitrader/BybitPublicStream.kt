@@ -261,6 +261,7 @@ object BybitPublicStream {
                 lastMessageAt.set(System.currentTimeMillis())
                 StreamDiagnostics.connected()
                 connected = true
+                syncServerClock()
                 setStatus("WebSocket подключён • подписка на ${activeSymbols.size} USDT-фьючерсов")
                 val initialTopics = BybitStreamConfig.topics(activeSymbols, liquidationSymbols.toList())
                 if (!sendTopicOperation(webSocket, "subscribe", initialTopics)) {
@@ -323,6 +324,31 @@ object BybitPublicStream {
                 if (running.get()) scheduleReconnect("Ошибка соединения: ${error.message ?: "network"}")
             }
         })
+    }
+
+    /** Estimate Bybit-server minus handset wall-clock offset using request midpoint. */
+    private fun syncServerClock() {
+        recoveryExecutor.execute {
+            try {
+                val before = System.currentTimeMillis()
+                val request = Request.Builder().url("https://api.bybit.com/v5/market/time").get().build()
+                client.newCall(request).execute().use { response ->
+                    val after = System.currentTimeMillis()
+                    if (!response.isSuccessful) return@use
+                    val root = JSONObject(response.body?.string() ?: return@use)
+                    val result = root.optJSONObject("result") ?: return@use
+                    val nano = result.optString("timeNano").toLongOrNull()
+                    val serverMs = if (nano != null && nano > 0L) nano / 1_000_000L
+                        else result.optString("timeSecond").toLongOrNull()?.times(1_000L) ?: root.optLong("time", 0L)
+                    if (serverMs > 0L) {
+                        val midpoint = (before + after) / 2.0
+                        StreamDiagnostics.setServerClockOffset(serverMs - midpoint, (after - before).coerceAtLeast(0L) / 2.0)
+                    }
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Не удалось синхронизировать часы Bybit для диагностики задержки", error)
+            }
+        }
     }
 
     private fun scheduleReconnect(reason: String) {
