@@ -1,0 +1,125 @@
+package com.zamir.bybitaitrader
+
+import android.content.Context
+import android.os.SystemClock
+import org.json.JSONObject
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
+
+/** Device-side rolling diagnostics. Durations use monotonic time; exchange lag is approximate
+ * because it compares exchange wall-clock timestamps with the handset wall clock. */
+object StreamDiagnostics {
+    private const val WINDOW_MS = 5 * 60_000L
+    private data class Sample(val at: Long, val value: Double)
+    private val lock = Any()
+    private val rtt = ArrayDeque<Sample>()
+    private val eventLag = ArrayDeque<Sample>()
+    private val processing = ArrayDeque<Sample>()
+    private val lastPingId = AtomicLong(0L)
+    @Volatile private var pingStartedNanos = 0L
+    private var received = 0L
+    private var malformed = 0L
+    private var reconnects = 0L
+    private var disconnectStarted = 0L
+    private var disconnectedMs = 0L
+    private var lastReceiveAt = 0L
+    private var lastRtt = -1.0
+
+    fun pingSent(): Long {
+        val id = lastPingId.incrementAndGet()
+        pingStartedNanos = SystemClock.elapsedRealtimeNanos()
+        return id
+    }
+
+    fun pongReceived() {
+        val started = pingStartedNanos
+        if (started <= 0L) return
+        val ms = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
+        synchronized(lock) {
+            lastRtt = ms
+            add(rtt, ms)
+        }
+        pingStartedNanos = 0L
+    }
+
+    fun messageReceived(exchangeTimestampMs: Long, receivedAtMs: Long) {
+        synchronized(lock) {
+            received++
+            lastReceiveAt = receivedAtMs
+            if (exchangeTimestampMs > 0L) {
+                val lag = (receivedAtMs - exchangeTimestampMs).toDouble()
+                if (lag >= -60_000.0 && lag <= 300_000.0) add(eventLag, lag)
+            }
+        }
+    }
+
+    fun processingFinished(startNanos: Long) {
+        val ms = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000.0
+        synchronized(lock) { add(processing, ms) }
+    }
+
+    fun malformedMessage() { synchronized(lock) { malformed++ } }
+
+    fun disconnected(nowMs: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            if (disconnectStarted == 0L) {
+                disconnectStarted = nowMs
+                reconnects++
+            }
+        }
+    }
+
+    fun connected(nowMs: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            if (disconnectStarted > 0L) {
+                disconnectedMs += (nowMs - disconnectStarted).coerceAtLeast(0L)
+                disconnectStarted = 0L
+            }
+        }
+    }
+
+    private fun add(queue: ArrayDeque<Sample>, value: Double) {
+        val now = SystemClock.elapsedRealtime()
+        queue.addLast(Sample(now, value))
+        trim(queue, now)
+    }
+
+    private fun trim(queue: ArrayDeque<Sample>, now: Long) {
+        while (queue.isNotEmpty() && now - queue.peekFirst().at > WINDOW_MS) queue.removeFirst()
+    }
+
+    private fun stats(queue: ArrayDeque<Sample>, now: Long): JSONObject {
+        trim(queue, now)
+        val values = queue.map { it.value }.sorted()
+        fun percentile(p: Double): Double =
+            if (values.isEmpty()) -1.0 else values[(ceil(p * values.size).toInt() - 1).coerceIn(0, values.lastIndex)]
+        return JSONObject()
+            .put("count", values.size)
+            .put("avg", if (values.isEmpty()) -1.0 else values.average())
+            .put("p95", percentile(0.95))
+            .put("max", values.lastOrNull() ?: -1.0)
+    }
+
+    fun snapshot(connected: Boolean, nowMs: Long = System.currentTimeMillis()): JSONObject = synchronized(lock) {
+        val now = SystemClock.elapsedRealtime()
+        val down = disconnectedMs + if (disconnectStarted > 0L) (nowMs - disconnectStarted).coerceAtLeast(0L) else 0L
+        JSONObject()
+            .put("connected", connected)
+            .put("lastMessageAgeMs", if (lastReceiveAt > 0L) (nowMs - lastReceiveAt).coerceAtLeast(0L) else -1L)
+            .put("messages", received)
+            .put("malformed", malformed)
+            .put("reconnects", reconnects)
+            .put("disconnectSeconds", down / 1000.0)
+            .put("lastRttMs", lastRtt)
+            .put("rtt", stats(rtt, now))
+            .put("eventLagApprox", stats(eventLag, now))
+            .put("processing", stats(processing, now))
+            .put("windowSeconds", WINDOW_MS / 1000)
+    }
+
+    fun persist(context: Context, connected: Boolean) {
+        context.applicationContext.getSharedPreferences("paper", Context.MODE_PRIVATE).edit()
+            .putString("streamDiagnostics", snapshot(connected).toString()).apply()
+    }
+}
