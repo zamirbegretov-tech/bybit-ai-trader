@@ -16,7 +16,7 @@ object EarlyReversalEngine {
     private const val START_BALANCE = 3000.0
     private const val POSITION_USD = 300.0
     private const val BASE_TARGET = 2.5
-    private const val STOP_LOSS = 2.0
+    private const val STOP_LOSS = 1.0
     private const val MAX_OPEN_POSITIONS = 5
 
     // A narrow lock shared with the tick guardian; do not make WebSocket ticks wait
