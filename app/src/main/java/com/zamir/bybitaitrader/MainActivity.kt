@@ -1633,7 +1633,7 @@ class MainActivity : Activity() {
         ), bybitGold)
         card("ВРЕМЯ ОБРАБОТКИ В ПРИЛОЖЕНИИ", bodyText(metricBlock(processing)), violet)
         card("СТАБИЛЬНОСТЬ СОЕДИНЕНИЯ", bodyText(
-            "Сообщений получено: ${metrics.optLong("messages")}\nТекущая скорость потока: ${"%.1f".format(Locale.US, metrics.optDouble("messagesPerSecond"))} сообщ./сек.\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
+            "Сообщений получено: ${metrics.optLong("messages")}\nТекущая скорость потока: ${"%.1f".format(Locale.US, metrics.optDouble("messagesPerSecond"))} сообщ./сек.\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nДоступность сессии: ${if (metrics.optDouble("uptimePercent", -1.0) >= 0.0) "%.2f".format(Locale.US, metrics.optDouble("uptimePercent")) + "%" else "сбор статистики"}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
         ), green)
         val books = try { org.json.JSONObject(prefs.getString("liveOrderBookMetrics", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
         val now = System.currentTimeMillis()
