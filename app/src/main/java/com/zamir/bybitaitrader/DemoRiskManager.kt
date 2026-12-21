@@ -11,7 +11,7 @@ object DemoRiskManager {
     private const val MAX_NOTIONAL = 1.0            // cap exposure at 1x virtual equity
     private const val DAILY_LOSS_LIMIT = 0.01       // stop after 1% daily loss
     private const val MAX_TRADES_PER_DAY = 10
-    private const val MAX_OPEN_POSITIONS = 3
+    private const val MAX_OPEN_POSITIONS = DemoTradeConfig.MAX_OPEN_POSITIONS
     private const val MAX_CONSECUTIVE_LOSSES = 3
     private const val LOSS_COOLDOWN_MS = 30 * 60 * 1000L
 
