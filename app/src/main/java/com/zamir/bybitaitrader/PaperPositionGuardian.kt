@@ -77,7 +77,7 @@ object PaperPositionGuardian {
                     entryPrice = entry,
                     currentPrice = price,
                     peakPrice = peakPrice,
-                    previousStopPrice = position.optDouble("sl", entry * (1.0 - INITIAL_STOP_PCT / 100.0)),
+                    previousStopPrice = position.optDouble("sl", entry * (if (side == "SHORT") 1.0 + INITIAL_STOP_PCT / 100.0 else 1.0 - INITIAL_STOP_PCT / 100.0)),
                     candles = MarketDataRouter.liveCandleSeriesFor(entryExchange, symbol, now),
                     book = MarketDataRouter.liveOrderBookMetricsFor(entryExchange, symbol, now),
                     flow = MarketDataRouter.liveMarketIntelligenceFor(entryExchange, symbol, now),
