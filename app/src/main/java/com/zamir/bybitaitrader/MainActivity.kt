@@ -1614,6 +1614,7 @@ class MainActivity : Activity() {
         val rtt = metrics.optJSONObject("rtt") ?: org.json.JSONObject()
         val lag = metrics.optJSONObject("eventLagApprox") ?: org.json.JSONObject()
         val processing = metrics.optJSONObject("processing") ?: org.json.JSONObject()
+        val queueDelay = metrics.optJSONObject("queueDelay") ?: org.json.JSONObject()
         fun value(obj: org.json.JSONObject, key: String): String {
             val n = obj.optDouble(key, -1.0)
             return if (n < 0.0 || !n.isFinite()) "—" else "%.1f".format(Locale.US, n)
@@ -1633,6 +1634,7 @@ class MainActivity : Activity() {
                 (if (clockSynced) "\nСмещение часов Bybit − телефон: ${"%.1f".format(Locale.US, clockOffset)} ms • оценка погрешности ±${"%.1f".format(Locale.US, clockError)} ms" else "") +
                 "\n\n" + if (clockSynced) "Значение рассчитано после коррекции часов по серверному времени Bybit; остаточная погрешность зависит от RTT запроса синхронизации." else "Синхронизация пока недоступна: задержка считается без коррекции часов и не является точной сетевой задержкой."
         ), bybitGold)
+        card("ОЧЕРЕДЬ ВХОДЯЩИХ СООБЩЕНИЙ", bodyText(metricBlock(queueDelay)), bybitGold)
         card("ВРЕМЯ ОБРАБОТКИ В ПРИЛОЖЕНИИ", bodyText(metricBlock(processing)), violet)
         card("СТАБИЛЬНОСТЬ СОЕДИНЕНИЯ", bodyText(
             "Сообщений получено: ${metrics.optLong("messages")}\nТекущая скорость потока: ${"%.1f".format(Locale.US, metrics.optDouble("messagesPerSecond"))} сообщ./сек.\nОшибок разбора: ${metrics.optLong("malformed")}\nПереподключений: ${metrics.optLong("reconnects")}\nДоступность сессии: ${if (metrics.optDouble("uptimePercent", -1.0) >= 0.0) "%.2f".format(Locale.US, metrics.optDouble("uptimePercent")) + "%" else "сбор статистики"}\nСуммарный простой: ${"%.1f".format(Locale.US, metrics.optDouble("disconnectSeconds"))} сек."
