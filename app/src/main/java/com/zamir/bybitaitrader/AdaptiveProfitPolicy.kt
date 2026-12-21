@@ -72,7 +72,7 @@ object AdaptiveProfitPolicy {
             .orEmpty()
         val atr = calculateAtr(confirmed)
         val atrPct = atr?.let { it / peakPrice * 100.0 }
-        // Exact one-percentage-point trailing gap from the best observed gain.
+        // Exact 0.1 percentage-point trailing gap from the best observed gain.
         // ATR and order-flow remain diagnostics only; they cannot tighten this user-defined gap.
         val lockedFloorPct = (peakGainPct - MIN_LOCKED_GAIN_PCT).coerceAtLeast(MIN_LOCKED_GAIN_PCT)
         val candidate = entryPrice * (1.0 + lockedFloorPct / 100.0)
