@@ -55,6 +55,19 @@ class AdaptiveProfitPolicyTest {
         assertEquals(1.35, result.multiplier, 1e-8)
     }
 
+    @Test fun shortProfitProtectionActivatesAndLocksGain() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 99.69, 99.69, 101.0, null, null, null, now, "SHORT")
+        assertTrue(result.active)
+        assertTrue(result.stopPrice < 100.0)
+        assertTrue(result.stopPrice > 99.69)
+        assertEquals(0.21, result.stopGainPct, 0.02)
+    }
+
+    @Test fun shortTrailingStopOnlyMovesDown() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 95.0, 95.0, 96.0, null, null, null, now, "SHORT")
+        assertTrue(result.stopPrice <= 96.0)
+    }
+
     @Test fun invalidMarketDataDoesNotBreakPolicy() {
         val result = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, null, null, null, null, now)
         assertTrue(result.stopPrice.isFinite())
