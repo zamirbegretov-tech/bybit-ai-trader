@@ -16,16 +16,16 @@ class AdaptiveProfitPolicyTest {
         return CandleSeriesSnapshot(values, true, false, values.last().startTimeMs)
     }
 
-    @Test fun noFixedTargetAndInitialStopRemainUntilTwoPercent() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.8, 100.8, null, null, null, null, now)
+    @Test fun noFixedTargetAndInitialStopRemainUntilPointThreePercent() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.29, 100.29, null, null, null, null, now)
         assertFalse(result.active)
-        assertEquals(98.0, result.stopPrice, 1e-8)
+        assertEquals(99.0, result.stopPrice, 1e-8)
     }
 
-    @Test fun profitProtectionActivatesAtTwoPercentAndLocksOne() {
-        val result = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
+    @Test fun profitProtectionActivatesAtPointThreePercentAndLocksProfit() {
+        val result = AdaptiveProfitPolicy.evaluate(100.0, 100.31, 100.31, 99.0, null, null, null, now)
         assertTrue(result.active)
-        assertEquals(101.0, result.stopPrice, 1e-8)
+        assertEquals(100.21, result.stopPrice, 1e-8)
     }
 
     @Test fun stopNeverMovesDown() {
