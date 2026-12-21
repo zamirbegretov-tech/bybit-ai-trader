@@ -16,6 +16,7 @@ object StreamDiagnostics {
     private val rtt = ArrayDeque<Sample>()
     private val eventLag = ArrayDeque<Sample>()
     private val processing = ArrayDeque<Sample>()
+    private val queueDelay = ArrayDeque<Sample>()
     private val messageTimes = ArrayDeque<Long>()
     private val lastPingId = AtomicLong(0L)
     private val pendingPings = java.util.concurrent.ConcurrentHashMap<Long, Long>()
@@ -73,6 +74,11 @@ object StreamDiagnostics {
                 if (lag >= -60_000.0 && lag <= 300_000.0) add(eventLag, lag)
             }
         }
+    }
+
+    fun queueDelayFinished(receivedAtNanos: Long) {
+        val ms = (SystemClock.elapsedRealtimeNanos() - receivedAtNanos) / 1_000_000.0
+        synchronized(lock) { add(queueDelay, ms) }
     }
 
     fun processingFinished(startNanos: Long) {
@@ -145,6 +151,7 @@ object StreamDiagnostics {
             .put("clockSynced", clockUncertaintyMs >= 0.0)
             .put("rtt", stats(rtt, now))
             .put("eventLagApprox", stats(eventLag, now))
+            .put("queueDelay", stats(queueDelay, now))
             .put("processing", stats(processing, now))
             .put("windowSeconds", WINDOW_MS / 1000)
     }
