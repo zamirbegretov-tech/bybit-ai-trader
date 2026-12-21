@@ -37,7 +37,8 @@ object EarlyReversalEngine {
         val flowEvidenceComplete: Boolean = false,
         val flowEvidenceReason: String = "LIVE Order Flow ожидается",
         val executionCostReady: Boolean = false,
-        val entryEngine: String = "LONGS_UDNO"
+        val entryEngine: String = "LONGS_UDNO",
+        val side: String = "LONG"
     )
 
     private data class Candle(val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -64,7 +65,7 @@ object EarlyReversalEngine {
         return out
     }
 
-    fun scan(context: Context, symbols: List<String>, impulseEvidence: List<LongsAtBottomImpulseEvidence> = emptyList()): List<Candidate> {
+    fun scan(context: Context, symbols: List<String>, impulseEvidence: List<LongsAtBottomImpulseEvidence> = emptyList(), trendDirection: String = "LONG"): List<Candidate> {
         val prefs = context.getSharedPreferences("paper", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val latestPrices = java.util.concurrent.ConcurrentHashMap<String, Double>()
@@ -127,6 +128,58 @@ object EarlyReversalEngine {
         val found = scanTasks.mapNotNull { task -> try { task.get() } catch (_: Exception) { scanErrors.incrementAndGet(); null } }
             .sortedWith(compareByDescending<Candidate> { it.phase }.thenByDescending { it.score })
         scanPool.shutdown()
+        val shortFound = if (trendDirection == "SHORT") {
+            val shortPool = java.util.concurrent.Executors.newFixedThreadPool(5)
+            val shortTasks = symbols.distinct().filterNot { ActiveAltcoinUniverse.EXCLUDED_SYMBOLS.contains(it) }.map { symbol ->
+                shortPool.submit<Candidate?> {
+                    try {
+                        val c = candles(symbol)
+                        if (c.size < 25) return@submit null
+                        val closes = c.map { it.close }
+                        val last = c.last()
+                        val prev = c[c.lastIndex - 1]
+                        val fast = ema(closes, 9); val slow = ema(closes, 21)
+                        val baseVolume = c.subList(c.lastIndex - 13, c.lastIndex - 1).map { it.volume }.average().coerceAtLeast(1e-12)
+                        val volumeRatio = last.volume / baseVolume
+                        val move5 = (last.close / prev.close - 1.0) * 100.0
+                        val move15 = (last.close / c[c.lastIndex - 3].close - 1.0) * 100.0
+                        var gains = 0.0; var losses = 0.0
+                        for (i in closes.size - 14 until closes.size) {
+                            val delta = closes[i] - closes[i - 1]
+                            if (delta > 0) gains += delta else losses -= delta
+                        }
+                        val rsi = if (losses <= 0.0) 100.0 else 100.0 - 100.0 / (1.0 + gains / losses)
+                        val bearish = fast < slow && last.close < slow && move5 < 0.0 && move15 < -0.05 && rsi in 25.0..55.0
+                        if (!bearish || volumeRatio < 1.05) return@submit null
+                        val nowAt = System.currentTimeMillis()
+                        val book = MarketDataRouter.liveOrderBookMetrics(symbol, nowAt)
+                        val flow = MarketDataRouter.liveMarketIntelligence(symbol, nowAt)
+                        val ready = ActiveAltcoinUniverse.executionReady(book, flow, nowAt)
+                        val sellRatio = if (flow != null) {
+                            val total = flow.oneMinute.buyVolume + flow.oneMinute.sellVolume
+                            if (total > 0.0) (flow.oneMinute.sellVolume - flow.oneMinute.buyVolume) / total else 0.0
+                        } else 0.0
+                        val bookBearish = book != null && book.imbalance <= -0.08
+                        val evidenceComplete = flow != null && book != null && flow.isFresh && flow.ageMs != null &&
+                            flow.ageMs <= ActiveAltcoinUniverse.MAX_FLOW_AGE_MS
+                        val score = (45 + min(20.0, volumeRatio * 8.0) +
+                            (if (bookBearish) 15 else 0) + (if (sellRatio >= 0.10) 15 else 0) +
+                            min(10.0, abs(move15) * 2.0)).toInt().coerceIn(0, 99)
+                        Candidate(symbol, last.close, if (move5 <= -0.35 && volumeRatio >= 1.5) 3 else 2,
+                            score, move5, move15, volumeRatio, 0.0,
+                            "SHORT по тренду BTC: EMA9 ниже EMA21, цена ниже EMA21, RSI " +
+                                String.format(Locale.US, "%.1f", rsi) + ", объём " +
+                                String.format(Locale.US, "%.2f", volumeRatio) + "×.",
+                            (if (bookBearish) 70 else 45) + (if (sellRatio >= 0.10) 15 else 0),
+                            evidenceComplete, "Давление продавцов " + String.format(Locale.US, "%.2f", sellRatio),
+                            ready, "BTC_TREND_SHORT", "SHORT")
+                    } catch (_: Exception) { null }
+                }
+            }
+            val result = shortTasks.mapNotNull { try { it.get() } catch (_: Exception) { null } }
+            shortPool.shutdown()
+            result
+        } else emptyList()
         prefs.edit().putInt("earlyReversalSymbolsScanned", scanTasks.size)
             .putInt("earlyReversalScanErrors", scanErrors.get()).apply()
         // Merge early-confirmed 30s/1m/3m impulse signals into the SAME Longs-at-Bottom
@@ -152,7 +205,7 @@ object EarlyReversalEngine {
                     entryEngine = "LONGS_UDNO_IMPULSE"
                 )
             }
-        val top = (found + impulseEntries)
+        val top = (found + shortFound + impulseEntries)
             .groupBy { it.symbol }
             .values.map { sameSymbol ->
                 sameSymbol.maxWith(compareBy<Candidate> { it.phase }
@@ -166,7 +219,7 @@ object EarlyReversalEngine {
         prefs.edit()
             .putString("earlyReversalCandidates", JSONArray().also { a ->
                 top.forEach { x -> a.put(JSONObject()
-                    .put("symbol", x.symbol).put("price", x.price).put("phase", x.phase)
+                    .put("symbol", x.symbol).put("side", x.side).put("price", x.price).put("phase", x.phase)
                     .put("score", x.score).put("move5m", x.move5m).put("move15m", x.move15m)
                     .put("volumeRatio", x.volumeRatio).put("fromLowPct", x.fromLowPct)
                     .put("reason", x.reason).put("entryEngine", x.entryEngine)
@@ -177,13 +230,13 @@ object EarlyReversalEngine {
             }.toString())
             .putLong("earlyReversalUpdated", now)
             .apply()
-        managePaperPositions(prefs, top, latestPrices, now)
+        managePaperPositions(prefs, top, latestPrices, now, trendDirection)
         // A newly opened paper position must remain subscribed in the full 200-symbol stream.
         if (MarketDataRouter.currentExchange() == "BINANCE") BinancePublicStream.updateSymbols(context, symbols) else BybitPublicStream.updateSymbols(context, symbols)
         return top
     }
 
-    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long) = synchronized(portfolioLock) {
+    private fun managePaperPositions(prefs: android.content.SharedPreferences, candidates: List<Candidate>, latestPrices: Map<String, Double>, now: Long, trendDirection: String) = synchronized(portfolioLock) {
         val editor = prefs.edit()
         var balance = prefs.getFloat("balance", START_BALANCE.toFloat()).toDouble()
         var dailyPnl = prefs.getFloat("daily", 0f).toDouble()
