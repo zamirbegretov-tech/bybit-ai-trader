@@ -7,8 +7,8 @@ import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 
-/** Device-side rolling diagnostics. Durations use monotonic time; exchange lag is approximate
- * because it compares exchange wall-clock timestamps with the handset wall clock. */
+/** Device-side rolling diagnostics. Durations use monotonic time; event lag uses an estimated
+ * Bybit-server clock offset and reports the offset uncertainty separately. */
 object StreamDiagnostics {
     private const val WINDOW_MS = 5 * 60_000L
     private data class Sample(val at: Long, val value: Double)
@@ -24,6 +24,7 @@ object StreamDiagnostics {
     private var reconnects = 0L
     private var disconnectStarted = 0L
     private var disconnectedMs = 0L
+    private var sessionStartedAt = 0L
     private var lastReceiveAt = 0L
     private var lastRtt = -1.0
     private var serverClockOffsetMs = 0.0
@@ -92,6 +93,7 @@ object StreamDiagnostics {
 
     fun connected(nowMs: Long = System.currentTimeMillis()) {
         synchronized(lock) {
+            if (sessionStartedAt == 0L) sessionStartedAt = nowMs
             if (disconnectStarted > 0L) {
                 disconnectedMs += (nowMs - disconnectStarted).coerceAtLeast(0L)
                 disconnectStarted = 0L
@@ -125,6 +127,8 @@ object StreamDiagnostics {
         val now = SystemClock.elapsedRealtime()
         while (messageTimes.isNotEmpty() && now - messageTimes.peekFirst() > WINDOW_MS) messageTimes.removeFirst()
         val down = disconnectedMs + if (disconnectStarted > 0L) (nowMs - disconnectStarted).coerceAtLeast(0L) else 0L
+        val elapsed = if (sessionStartedAt > 0L) (nowMs - sessionStartedAt).coerceAtLeast(1L) else 0L
+        val uptimePct = if (elapsed > 0L) (100.0 * (1.0 - down.toDouble() / elapsed)).coerceIn(0.0, 100.0) else -1.0
         JSONObject()
             .put("connected", connected)
             .put("lastMessageAgeMs", if (lastReceiveAt > 0L) (nowMs - lastReceiveAt).coerceAtLeast(0L) else -1L)
@@ -133,6 +137,7 @@ object StreamDiagnostics {
             .put("malformed", malformed)
             .put("reconnects", reconnects)
             .put("disconnectSeconds", down / 1000.0)
+            .put("uptimePercent", uptimePct)
             .put("lastRttMs", lastRtt)
             .put("serverClockOffsetMs", serverClockOffsetMs)
             .put("clockUncertaintyMs", clockUncertaintyMs)
