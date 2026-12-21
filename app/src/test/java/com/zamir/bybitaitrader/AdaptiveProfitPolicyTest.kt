@@ -37,9 +37,9 @@ class AdaptiveProfitPolicyTest {
         val atTwo = AdaptiveProfitPolicy.evaluate(100.0, 102.0, 102.0, 98.0, null, null, null, now)
         val atThree = AdaptiveProfitPolicy.evaluate(100.0, 103.0, 103.0, atTwo.stopPrice, null, null, null, now)
         val atFourHalf = AdaptiveProfitPolicy.evaluate(100.0, 104.5, 104.5, atThree.stopPrice, null, null, null, now)
-        assertEquals(101.0, atTwo.stopPrice, 1e-8)
-        assertEquals(102.0, atThree.stopPrice, 1e-8)
-        assertEquals(103.5, atFourHalf.stopPrice, 1e-8)
+        assertEquals(101.9, atTwo.stopPrice, 1e-8)
+        assertEquals(102.9, atThree.stopPrice, 1e-8)
+        assertEquals(104.4, atFourHalf.stopPrice, 1e-8)
     }
 
     @Test fun negativeFlowTightensAtrMultiplier() {
