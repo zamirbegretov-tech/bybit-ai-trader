@@ -10,10 +10,10 @@ class DemoTradeConfigTest {
         assertEquals(98.3, DemoTradeConfig.takeProfitPrice(100.0, "SHORT"), 1e-9)
     }
 
-    @Test fun stopLossIsTwoPercentForBothDirections() {
-        assertEquals(98.0, DemoTradeConfig.stopPrice(100.0, "LONG"), 1e-9)
-        assertEquals(102.0, DemoTradeConfig.stopPrice(100.0, "SHORT"), 1e-9)
-        assertEquals(2.0, DemoTradeConfig.stopDistance(100.0), 1e-9)
+    @Test fun stopLossIsOnePercentForBothDirections() {
+        assertEquals(99.0, DemoTradeConfig.stopPrice(100.0, "LONG"), 1e-9)
+        assertEquals(101.0, DemoTradeConfig.stopPrice(100.0, "SHORT"), 1e-9)
+        assertEquals(1.0, DemoTradeConfig.stopDistance(100.0), 1e-9)
     }
 
     @Test fun riskBudgetIsQuarterPercentOfEquity() {
